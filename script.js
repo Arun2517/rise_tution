@@ -86,21 +86,29 @@
 
   const whatsapp = document.querySelector('.whatsapp-link');
   const email = document.querySelector('.email-link');
+  const phone = document.querySelector('.phone-link');
   const whatsappNumber = (config.whatsappPhone || '').replace(/\D/g, '');
-  if (whatsappNumber) {
-    whatsapp.disabled = false;
-    whatsapp.querySelector('b').textContent = 'Chat with RISE on WhatsApp';
-    whatsapp.addEventListener('click', () => {
-      const message = 'Hello RISE Online Tuition, I would like to enquire about a free demo class.';
-      window.open(`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(message)}`, '_blank', 'noopener');
-    });
+  if (whatsappNumber && whatsapp) {
+    const message = 'Hello RISE Online Tuition! I would like to enquire about your tuition programmes. Please share the details.';
+    const whatsappUrl = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(message)}`;
+    whatsapp.href = whatsappUrl;
+    whatsapp.target = '_blank';
+    whatsapp.rel = 'noopener noreferrer';
+    whatsapp.querySelector('b').textContent = 'Enquire on WhatsApp';
+    const floatingWhatsapp = document.querySelector('.whatsapp-float');
+    if (floatingWhatsapp) {
+      floatingWhatsapp.href = whatsappUrl;
+      floatingWhatsapp.target = '_blank';
+      floatingWhatsapp.rel = 'noopener noreferrer';
+    }
   }
   if (config.email) {
-    email.disabled = false;
+    email.href = `mailto:${config.email}`;
     email.querySelector('b').textContent = config.email;
-    email.addEventListener('click', () => {
-      window.location.href = `mailto:${config.email}`;
-    });
+  }
+  const contactPhone = String(config.contactPhone || '').replace(/[^+\d]/g, '');
+  if (contactPhone && phone) {
+    phone.href = `tel:${contactPhone}`;
   }
 
   const form = document.querySelector('#enquiry-form');

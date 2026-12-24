@@ -1,7 +1,9 @@
--- RISE Phase 4 additive migration. Apply once after the existing core schema.
+-- HISTORICAL REFERENCE ONLY — superseded by supabase/migrations/004_teacher_portal_scheduling.sql.
+-- Do not apply this file. The canonical sequence is documented in supabase/README.md.
+-- Historical Phase 4 proposal. Do not execute; use the canonical Supabase migration sequence instead.
 -- Requires PostgreSQL 15+ and authenticated JWT subject claims mapped to users.id.
 -- Phase 4: teacher portal, Google Meet links, attendance, reports and earnings.
--- Additive changes only: existing class/session rows remain valid.
+-- Historical SQL only; the canonical migration performs explicit data preflight checks.
 CREATE TABLE teacher_availability_breaks (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   availability_id UUID NOT NULL REFERENCES teacher_availability(id) ON DELETE CASCADE,

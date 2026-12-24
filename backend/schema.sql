@@ -1,5 +1,8 @@
--- RISE Online Tuition management schema (PostgreSQL 15+)
--- Production migrations must be reviewed and applied by the backend deployment process.
+-- LEGACY REFERENCE ONLY — NOT CANONICAL AND NOT FOR NEW DEPLOYMENTS.
+-- Canonical Supabase migration sequence: supabase/migrations/001 through 004.
+-- This consolidated file is retained for historical comparison until the new
+-- sequence receives runtime verification; do not apply it alongside those migrations.
+-- Original project SQL (PostgreSQL 15+).
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 
 CREATE EXTENSION IF NOT EXISTS citext;
@@ -491,7 +494,7 @@ CREATE INDEX receipts_parent_idx ON payment_receipts(parent_id, issued_at DESC);
 -- as an admin approval. Browser code must never update these columns directly.
 
 -- Phase 4: teacher portal, Google Meet links, attendance, reports and earnings.
--- Additive changes only: existing class/session rows remain valid.
+-- Legacy section only; canonical migration 004 performs explicit data preflight checks.
 CREATE TABLE teacher_availability_breaks (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   availability_id UUID NOT NULL REFERENCES teacher_availability(id) ON DELETE CASCADE,
