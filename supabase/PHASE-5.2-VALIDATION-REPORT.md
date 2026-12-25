@@ -4,6 +4,10 @@
 
 This environment report predates migration 005. Migration 005 has also not been run or runtime-validated.
 
+## Current status update (2026-12-25)
+
+The historical environment details below were accurate when Phase 5.2 was written, but are now superseded. Supabase CLI 3.8.0 is available and `supabase/config.jsonc` was added locally with public signup disabled. Docker and `psql` are still unavailable, no local stack was started, and no migration was executed. The user later reported a completed read-only production audit; this report does not represent a production connection or audit execution. Canonical SQL now includes migrations 001–007. Migration 007 defines private storage buckets/policies but remains untested. See `DEVELOPMENT-SETUP.md` for the separate development project and local-only validation plan.
+
 ## Environment inspected
 
 - Platform: macOS Apple silicon (`Darwin`, `arm64`).

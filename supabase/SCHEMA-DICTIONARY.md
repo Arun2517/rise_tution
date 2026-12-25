@@ -1,6 +1,6 @@
 # Schema dictionary
 
-Canonical definitions are in `migrations/001`–`005`. This document describes the proposed schema, not a verified live database. Existing legacy names are called out where useful.
+Canonical definitions are in `migrations/001`–`006`. This document describes the proposed schema, not a verified live database. Existing legacy names are called out where useful.
 
 ## Identity and RISE profiles — migration 001
 

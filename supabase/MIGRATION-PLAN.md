@@ -2,7 +2,7 @@
 
 ## Canonical sequence
 
-The dependency sequence is `001 → 002 → 003 → 004 → 005`. Apply through the Supabase migration runner so applied versions are recorded in Supabase’s migration history. The required filenames are the current logical versions. Verify the chosen Supabase CLI accepts this numbering convention before the first local run; if it requires timestamp prefixes, rename the files before anything is applied and use one consistent ordered naming scheme thereafter.
+The dependency sequence is `001 → 002 → 003 → 004 → 005 → 006 → 007`. Apply through the Supabase migration runner so applied versions are recorded in Supabase’s migration history. The project owner reports that the installed CLI dry run accepted the existing `001_`–`007_` filenames in order. Preserve the files and do not create duplicate copies.
 
 | Version | Purpose | Main dependencies |
 |---|---|---|
@@ -11,6 +11,8 @@ The dependency sequence is `001 → 002 → 003 → 004 → 005`. Apply through 
 | 003 | Fee rates, invoices/items, payments/proofs/verifications/receipts/settings | 001–002 |
 | 004 | Breaks/leave/recurrence, Meet URL, attendance, approved reports, class notification queue, compensation and payouts | 001–003; validates existing session-to-assignment identity and duration before adding constraints |
 | 005 | Subject grade/syllabus scope, curriculum notes, teacher eligibility by subject/class | 001–004 |
+| 006 | Student admission fields, IANA time zones, demo follow-up, INR quotations and transfer reconciliation | 001–005 |
+| 007 | Private payment proof, receipt, payment settings and teacher media buckets/policies | 001–003 |
 
 ## Fresh installation
 
@@ -20,13 +22,13 @@ The migration runner records completed versions. The SQL files themselves are **
 
 ## Phase 5.2 validation status
 
-Local runtime validation has **not** been performed. The inspected Mac environment had no Supabase CLI, Docker CLI/daemon, `psql`, or Supabase project config. No packages were installed and no database was started. This is a tooling blocker, not a migration pass. See `PHASE-5.2-VALIDATION-REPORT.md` for the environment check and exact next steps.
+Local runtime validation has **not** been performed. The Supabase CLI 3.8.0 and local CLI config are available, but Docker/PostgreSQL runtime is unavailable here. No database was started and no migration was run. This is a tooling blocker, not a migration pass. See `HOSTED-SETUP.md` for exact next steps.
 
-After tooling is available, verify migration filename compatibility with the installed Supabase CLI before applying. Run `supabase init` only after reviewing that it will add the missing local config without overwriting files, then `supabase start` and `supabase db reset` against the disposable local stack only. Inspect migration history and actual catalog objects; test RLS using synthetic identities. Do not link a hosted project for this validation.
+Follow `DEVELOPMENT-SETUP.md` for the staged development project and local-only reset procedure. The reported CLI dry run already recognised the existing `001_`–`007_` files in order; preserve their names. Inspect migration history and actual catalog objects; test RLS using synthetic identities. Do not link a hosted project for this validation.
 
 ## Existing database / legacy adoption
 
-There is no deployed database in this project. Do not apply 001–005 to an existing database based only on filenames. First take a database backup, inventory schemas/tables/constraints/policies/extensions and migration history, then compare it with the canonical files.
+The reported read-only audit of the production Supabase project found no RISE application tables, but production remains protected and is not a migration test target. Use a separate development project. Do not apply 001–007 to an existing database based only on filenames. First take a database backup, inventory schemas/tables/constraints/policies/extensions and migration history, then compare it with the canonical files.
 
 `backend/schema.sql` is a consolidated historical reference, not a baseline migration. It has a custom `public.users.password_hash`; canonical migration 001 instead references Supabase `auth.users`. If a database was created from the legacy schema, it needs a separately reviewed identity/data reconciliation plan. Do not drop `password_hash`, remap IDs, or mark migrations applied automatically.
 
@@ -38,7 +40,7 @@ The old `backend/migrations/004_teacher_portal_scheduling.sql` is not a safe sta
 - No destructive down migrations are supplied. Production rollback means restore from a verified backup or apply a reviewed forward correction; dropping tables/types is not a routine rollback.
 - Migration 004 performs explicit preflight checks for session/assignment mismatch and out-of-range class durations. Repair data with a separately reviewed forward change, then retry in a disposable copy first.
 - Constraints for teacher/student conflicts use PostgreSQL exclusion constraints in migration 002. Migration 004 adds validated composite identity constraints after preflight checks.
-- Migrations do not create Supabase Storage buckets or policies, Auth triggers, edge functions, API endpoints, table grants for browser roles, or a notification worker.
+- Migration 007 creates private Storage buckets and object policies, but no Auth triggers, edge functions, API endpoints, table grants for browser roles, or notification worker.
 - Use a separate development project and synthetic data for tests. Do not test by inserting real child, parent, payment or teacher data.
 
 ## Integrity responsibilities

@@ -8,9 +8,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="parent.css">
+  <link rel="stylesheet" href="../pilot-portal.css">
 </head>
 <body>
-  <header class="parent-header"><a href="../index.html"><img src="../public/assets/rise-logo.png" alt="RISE Online Tuition"></a><nav class="parent-nav" aria-label="Parent portal"><button class="active" data-parent-view="payments">Payments</button><button data-parent-view="schedule">Timetable and progress</button></nav><a class="back-link" href="../index.html">Back to RISE website</a></header>
+  <header class="parent-header"><a href="../index.html"><img src="../public/assets/rise-logo.png" alt="RISE Online Tuition"></a><nav class="parent-nav" aria-label="Parent portal"><button class="active" data-parent-view="payments">Payments</button><button data-parent-view="quotations">Fee quotations</button><button data-parent-view="schedule">Timetable and progress</button></nav><a class="back-link" href="../index.html">Back to RISE website</a></header>
   <main class="parent-main">
     <section class="welcome"><span class="eyebrow">PARENT PORTAL</span><h1>Invoices and payments</h1><p>Review tuition charges and submit proof after making a manual bank transfer or UPI payment.</p></section>
     <div id="portal-notice" class="portal-notice" role="status">Secure parent API is not configured. Your child’s invoices and payment details are not loaded.</div>
@@ -40,12 +41,17 @@
     </section>
     <section id="parent-view-schedule" class="parent-schedule-view" hidden>
       <div class="schedule-heading"><div><span class="eyebrow">YOUR CHILDREN’S ONE-TO-ONE CLASSES</span><h2>Timetable and progress</h2><p>Teacher names and Google Meet links are returned only for children linked to your signed-in parent account.</p></div></div>
-      <section class="panel"><div class="parent-schedule-controls"><div class="schedule-tabs"><button class="schedule-tab active" data-parent-timetable="weekly">Weekly</button><button class="schedule-tab" data-parent-timetable="daily">Daily</button><button class="schedule-tab" data-parent-timetable="history">Previous classes</button></div><input type="date" id="parent-timetable-date" aria-label="Choose timetable date"></div><div class="table-wrap"><table><thead><tr><th>Date and time · IST</th><th>Student</th><th>Teacher</th><th>Subject</th><th>Status</th><th>Meeting</th></tr></thead><tbody id="parent-classes-table"></tbody></table></div><div id="parent-classes-empty" class="empty-card">Schedule data loads after secure parent authentication.</div></section>
+      <section class="panel"><div class="parent-schedule-controls"><div class="schedule-tabs"><button class="schedule-tab active" data-parent-timetable="weekly">Weekly</button><button class="schedule-tab" data-parent-timetable="daily">Daily</button><button class="schedule-tab" data-parent-timetable="history">Previous classes</button></div><input type="date" id="parent-timetable-date" aria-label="Choose timetable date"></div><div class="table-wrap"><table><thead><tr><th>Date and time · student local</th><th>Student</th><th>Teacher</th><th>Subject</th><th>Status</th><th>Meeting</th></tr></thead><tbody id="parent-classes-table"></tbody></table></div><div id="parent-classes-empty" class="empty-card">Schedule data loads after secure parent authentication.</div></section>
       <section class="panel"><div class="panel-title"><div><span class="eyebrow">APPROVED REPORTS</span><h2>Student progress</h2></div></div><div id="parent-progress-list" class="history-list"><p>Only approved and shared reports are available here.</p></div></section>
+    </section>
+    <section id="parent-view-quotations" hidden>
+      <div class="schedule-heading"><div><span class="eyebrow">INDIVIDUAL TUITION PLAN</span><h2>Fee quotations</h2><p>Review the agreed subject, teacher, schedule and INR amount shared by RISE.</p></div></div>
+      <section class="panel"><div id="parent-quotations-list" class="history-list"><p>Secure quotation API is not configured. No quotation records are loaded.</p></div></section>
+      <article class="panel quotation-document" id="quotation-document"><div class="panel-title"><div><span class="eyebrow">RISE ONLINE TUITION</span><h2 id="quotation-number">Quotation</h2></div><button type="button" class="join-class" id="print-quotation" disabled>Print / save as PDF</button></div><div id="quotation-details" class="summary-empty">Select a quotation after secure parent sign-in.</div></article>
     </section>
   </main>
   <footer class="parent-footer">RISE Online Tuition · Learn. Practice. Excel.</footer>
   <div id="portal-toast" role="status" aria-live="polite"></div>
-  <script src="../config.js"></script><script src="parent.js"></script>
+  <script src="../config.js"></script><script src="../pilot-client.js"></script><script src="../pilot-portal.js"></script>
 </body>
 </html>

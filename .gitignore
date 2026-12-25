@@ -1,0 +1,17 @@
+# Local secrets and environment files
+.env
+.env.*
+!.env.example
+
+# Generated deployment output
+.build-site/
+dist/
+
+# Supabase local/linked state
+supabase/.temp/
+supabase/.branches/
+supabase/.env
+
+# Local tooling
+node_modules/
+.DS_Store

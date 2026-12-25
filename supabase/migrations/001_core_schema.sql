@@ -87,8 +87,10 @@ CREATE TABLE public.teacher_qualifications (
 CREATE FUNCTION public.rise_is_admin() RETURNS BOOLEAN
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
   SELECT EXISTS (
-    SELECT 1 FROM public.user_roles ur JOIN public.roles r ON r.id = ur.role_id
-    WHERE ur.user_id = auth.uid() AND r.role_key = 'admin'
+    SELECT 1 FROM public.users u
+    JOIN public.user_roles ur ON ur.user_id = u.id
+    JOIN public.roles r ON r.id = ur.role_id
+    WHERE u.id = auth.uid() AND u.status = 'active' AND r.role_key = 'admin'
   )
 $$;
 REVOKE ALL ON FUNCTION public.rise_is_admin() FROM PUBLIC;

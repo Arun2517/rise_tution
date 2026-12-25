@@ -1,0 +1,4 @@
+-- The Supabase CLI db query command displays only the final result set from a
+-- multi-statement file. Use the split, one-SELECT-per-file audit instead:
+--   scripts/run-supabase-readonly-audit.sh
+-- Every query is sent with --read-only. No application rows or PII are selected.

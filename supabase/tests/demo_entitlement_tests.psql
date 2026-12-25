@@ -1,0 +1,89 @@
+-- Transaction-only development test. Run against a disposable DEV database
+-- with fictional, pre-provisioned records that meet the teacher's real test
+-- scope and availability. Do not use real family data or production.
+-- Replace each value below before running. All test mutations ROLLBACK at end.
+\set ON_ERROR_STOP on
+\set admin_user_id '00000000-0000-0000-0000-000000000001'
+\set student_id '00000000-0000-0000-0000-000000000002'
+\set enquiry_id NULL
+\set subject_id '00000000-0000-0000-0000-000000000003'
+\set teacher_id '00000000-0000-0000-0000-000000000004'
+\set timezone_name 'Asia/Kolkata'
+\set first_start '2030-01-07 09:00:00'
+\set first_end '2030-01-07 09:30:00'
+\set repeat_start '2030-01-07 10:00:00'
+\set repeat_end '2030-01-07 10:30:00'
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', :'admin_user_id', true);
+
+-- First free demo succeeds and receives no approval ID.
+SELECT public.rise_pilot_admin_create_first_demo(
+  NULLIF(:'enquiry_id','NULL')::uuid, :'student_id'::uuid, :'subject_id'::uuid, :'teacher_id'::uuid,
+  :'first_start'::timestamp, :'first_end'::timestamp, :'timezone_name'
+) AS first_demo_id \gset
+\echo PASS: first free demo RPC returned :first_demo_id
+RESET ROLE;
+SELECT is_free_introductory AND repeat_approval_id IS NULL AS first_has_no_repeat_approval
+FROM public.demo_bookings WHERE id=:'first_demo_id'::uuid \gset
+\if :first_has_no_repeat_approval
+  \echo PASS: first demo has no repeat approval
+\else
+  \echo FAIL: first demo unexpectedly has repeat approval
+  ROLLBACK
+  \quit 1
+\endif
+
+-- A second first-demo attempt is rejected while the original is active.
+SET LOCAL ROLE authenticated;
+SAVEPOINT duplicate_first_demo;
+\set ON_ERROR_STOP off
+SELECT public.rise_pilot_admin_create_first_demo(
+  NULLIF(:'enquiry_id','NULL')::uuid, :'student_id'::uuid, :'subject_id'::uuid, :'teacher_id'::uuid,
+  :'repeat_start'::timestamp, :'repeat_end'::timestamp, :'timezone_name'
+);
+\if :ERROR
+  ROLLBACK TO SAVEPOINT duplicate_first_demo;
+  \echo PASS: duplicate first-demo request was rejected
+\else
+  ROLLBACK TO SAVEPOINT duplicate_first_demo;
+  \echo FAIL: duplicate first-demo request unexpectedly succeeded
+  ROLLBACK;
+  \quit 1
+\endif
+\set ON_ERROR_STOP on
+
+-- Cancelling the only consumed free demo releases the entitlement. A new
+-- first-demo call succeeds, still without creating repeat approval.
+RESET ROLE;
+UPDATE public.demo_bookings SET status='cancelled',updated_at=clock_timestamp()
+WHERE id=:'first_demo_id'::uuid;
+SET LOCAL ROLE authenticated;
+SELECT public.rise_pilot_admin_create_first_demo(
+  NULLIF(:'enquiry_id','NULL')::uuid, :'student_id'::uuid, :'subject_id'::uuid, :'teacher_id'::uuid,
+  :'first_start'::timestamp, :'first_end'::timestamp, :'timezone_name'
+) AS after_cancel_demo_id \gset
+\echo PASS: cancelled demo released entitlement; new first demo is :after_cancel_demo_id
+
+-- The separate repeat RPC succeeds only after a prior active demo and binds
+-- exactly one admin-derived approval to this repeat booking.
+SELECT public.rise_pilot_admin_create_repeat_demo(
+  NULLIF(:'enquiry_id','NULL')::uuid, :'student_id'::uuid, :'subject_id'::uuid, :'teacher_id'::uuid,
+  :'repeat_start'::timestamp, :'repeat_end'::timestamp, :'timezone_name'
+) AS repeat_demo_id \gset
+\echo PASS: approved repeat demo RPC returned :repeat_demo_id
+RESET ROLE;
+SELECT d.repeat_approval_id IS NOT NULL AND a.demo_booking_id=d.id
+  AND a.approved_by=:'admin_user_id'::uuid AS repeat_approval_bound_to_exact_booking
+FROM public.demo_bookings d JOIN public.demo_repeat_approvals a ON a.id=d.repeat_approval_id
+WHERE d.id=:'repeat_demo_id'::uuid \gset
+\if :repeat_approval_bound_to_exact_booking
+  \echo PASS: repeat approval is bound to the exact booking and session admin
+\else
+  \echo FAIL: repeat approval binding check failed
+  ROLLBACK
+  \quit 1
+\endif
+
+ROLLBACK;

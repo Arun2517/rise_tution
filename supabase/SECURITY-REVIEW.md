@@ -2,13 +2,24 @@
 
 ## Scope and status
 
-This is a static review of the proposed migrations; no Supabase project exists and none of these policies have been runtime-tested. “Intended” below describes the migration design, not verified deployed behavior. `audit_logs` in the request maps to the existing `audit_events` table. `student_teacher_assignments` maps to `teacher_assignments`.
+This is a static review of the proposed migrations; a production Supabase project exists, but these policies have not been runtime-tested there. The reported read-only audit found no RISE application objects. “Intended” below describes the migration design, not verified deployed behavior. `audit_logs` in the request maps to the existing `audit_events` table. `student_teacher_assignments` maps to `teacher_assignments`.
 
-### Phase 5.2 validation gate
+### Hosted integration validation gate
 
-Runtime RLS and privilege testing remains blocked: Supabase CLI, Docker, and PostgreSQL client tools were absent in the inspected environment. No migration, database, or synthetic-user test was run. A limited source scan of frontend files found no service-role key/token pattern; this is not a guarantee against secrets in other unscanned locations and does not prove database security. Storage is not configured by these migrations, so no bucket can be described as verified private. See `PHASE-5.2-VALIDATION-REPORT.md` for exact tool status and setup steps.
+Runtime RLS and privilege testing remains blocked: the production project is not a test target, no separate development project is configured, and Docker/PostgreSQL runtime tools are unavailable. No migration, database, or synthetic-user test was run. A limited source scan found no service-role key/token pattern; this is not a guarantee against secrets in all files and does not prove database security. Migration 007 now defines private buckets and object policies, but neither is deployed or verified. See `HOSTED-SETUP.md` for setup steps.
 
 Migration 005 adds RLS-protected subject-to-class, subject-to-syllabus, and teacher subject/class mapping tables. These policies are static proposals only and have not been executed or tested.
+
+Migration 006 adds `fee_quotations` with parent-owned read and admin write policies, then revokes direct `anon`/`authenticated` table privileges. It adds student/teacher time-zone and consent fields, demo approval metadata, and INR reconciliation fields. These policies and constraints have not been runtime-tested. The trusted API must validate IANA zones, active approved teacher assignment eligibility, repeat-free-demo approval, quotation discounts, and create audit events transactionally.
+
+Migration 007 adds private buckets for proofs, receipts, payment settings and teacher media. Parent objects are scoped to parent payment/invoice paths; teacher media reads are scoped to the authenticated teacher path; admins have bucket-scoped access. Policies depend on trusted path construction and the RISE ownership helpers. They do not validate file signatures, malware, object/table metadata correspondence or signed URL lifetime. The migration fails if a target bucket ID already exists as public and does not rewrite existing private bucket settings.
+
+## Identity, route, and migration status
+
+- Supabase Auth owns credentials in `auth.users`; `public.users` is an application profile and `public.user_roles` maps admin, teacher and parent. No profile trigger, invite/provisioning endpoint, login UI, server session middleware or protected portal route is implemented. Disable public sign-up in local and hosted Auth. A publishable/anon key is not user authentication.
+- Current migrations revoke direct `anon` and `authenticated` table privileges. Policies alone do not grant access. Do not enable broad browser table access; use a reviewed narrow grant/RPC plan or a trusted API that verifies Auth and resolves roles/ownership server-side.
+- The static admin prototype still uses browser local storage. Parent/teacher pages depend on API endpoints that are only documented contracts. These routes are not production protected; do not enter real records.
+- Existing files use `001_` through `007_`, not Supabase CLI's documented timestamp-prefixed convention. No local reset or hosted dry run was performed. First verify how the installed CLI interprets the list and stop if it rejects or reorders it. Do not duplicate, rename or repair migration history without a reviewed plan.
 
 **Legend:** `—` no direct access; `own R` read rows belonging to the signed-in identity; `own W*` only a narrowly reviewed operation; `Admin*` admin-controlled trusted operations. No direct table privileges are currently granted to `anon` or `authenticated`; all roles are blocked from table SQL until a later API/grants phase. The RLS policies below are a second boundary once least-privilege grants are deliberately added.
 
@@ -37,6 +48,11 @@ Migration 005 adds RLS-protected subject-to-class, subject-to-syllabus, and teac
 | `payment_settings` | — | Admin* | — | — direct | Migration 003; parent options require safe server projection. Never expose ciphertext or storage keys. |
 | `notification_outbox` | — | Admin/worker* | — | — | Migration 002; no recipient access policy. Worker uses a trusted server role. |
 | `audit_logs` (`audit_events`) | — | Admin R; trusted append | — | — | Migration 002 admin-only policy and append-only trigger. Trusted server writes must set actor from verified claims. |
+| `fee_quotations` | — | Admin* | — | own child R | Migration 006. All stored quotation values are INR; trusted operation must confirm active assignment/teacher eligibility and discount approval. |
+| `storage.objects` (proofs) | — | Bucket-scoped admin* | — | own payment-path R/upload* | Migration 007; private `rise-payment-proofs`; server builds safe paths and validates bytes. |
+| `storage.objects` (receipts) | — | Bucket-scoped admin* | — | own invoice-path R | Migration 007; private `rise-payment-receipts`; signed URLs require ownership checks. |
+| `storage.objects` (payment settings) | — | Bucket-scoped admin* | — | — | Migration 007; private `rise-payment-settings`. |
+| `storage.objects` (teacher media) | — | Bucket-scoped admin* | own path R | — | Migration 007; private `rise-teacher-media`; upload workflow remains unimplemented. |
 
 `roles`, curriculum lookup tables and teacher-subject/class/syllabus join tables also receive RLS. Curriculum rows have read policies for `anon`/`authenticated`, but table grants are revoked in this foundation; exposing safe catalog reads can be considered later.
 
@@ -49,7 +65,7 @@ Migration 005 adds RLS-protected subject-to-class, subject-to-syllabus, and teac
 5. **Auth mapping:** `public.users` references `auth.users`; no trigger/profile lifecycle is implemented. A later auth phase must safely provision/link profile rows and prevent role escalation. No custom password hashing should be added.
 6. **Function ownership:** helper functions use `SECURITY DEFINER`, an empty search path and fully qualified table references, and public execute is revoked. Confirm function owner, grants and behavior in Supabase. Tables do not use `FORCE ROW LEVEL SECURITY`, so owners and BYPASSRLS roles need special handling; do not run user-facing logic as table owner.
 7. **Sensitive data projection:** RLS is not column masking. Do not expose parent contact fields to a teacher unless that teacher has an active assignment and the specific contact field is authorised. Do not expose `payment_verifications.internal_note`, encrypted bank fields, object keys, user IDs or auth metadata unnecessarily.
-8. **Storage:** no bucket or `storage.objects` policy exists. Keep proof/receipt/QR/photo buckets private; use object ownership metadata and short-lived signed URLs from an authorised server operation.
+8. **Storage:** migration 007 defines scoped policies but they are untested. Validate them with synthetic parent/teacher/admin accounts, including invalid paths, overwrites, object/table mismatches and signed URLs. Keep buckets private and issue short-lived signed URLs from an authorised server operation.
 9. **Audit completeness:** append-only triggers prevent edits/deletes to selected rows, but do not automatically create events. Each trusted write must insert an audit event transactionally with authenticated actor, reason and before/after-relevant metadata. Protect worker access separately.
 10. **Public enquiry abuse:** anonymous visitors have no direct table insert policy. The future public endpoint needs strict field validation, rate limiting, spam controls and a server-created reference.
 

@@ -8,7 +8,8 @@
   const notice = (text, error = false) => { const node = $('#portal-notice'); node.textContent = text; node.classList.toggle('error', error); };
   const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[ch]));
   const money = n => new Intl.NumberFormat('en-IN', { style:'currency', currency:'INR' }).format(Number(n || 0));
-  const date = v => v ? new Date(v).toLocaleDateString('en-IN', { timeZone:'Asia/Kolkata' }) : '—';
+  const date = (v, timezone = 'Asia/Kolkata') => v ? new Date(v).toLocaleDateString('en-IN', { timeZone: timezone }) : '—';
+  const classWhen = c => { const zone = c.studentTimezone || c.timezone || 'Asia/Kolkata'; const start = new Date(c.startsAt); const end = new Date(c.endsAt); const fmt = d => d.toLocaleTimeString('en-IN', { timeZone: zone, hour: '2-digit', minute: '2-digit' }); return `${date(c.startsAt, zone)}<span class="parent-secondary">${fmt(start)}–${fmt(end)} · ${esc(zone)}</span>`; };
   async function get(path) { const response = await fetch(`${base}${path}`, { credentials:'same-origin' }); if (!response.ok) throw new Error(response.status === 401 ? 'Sign in to the secure parent portal to view payment information.' : `Payment service returned ${response.status}.`); return response.json(); }
   async function postProof(invoice, formData, progress) {
     return new Promise((resolve, reject) => {
@@ -83,7 +84,7 @@
     const data = await get(`/parent/classes?${params}`); const list = data.classes || [];
     $('#parent-classes-table').innerHTML = list.map(c => {
       const safe = safeMeet(c.googleMeetUrl);
-      return `<tr><td>${date(c.startsAt)}<span class="parent-secondary">${new Date(c.startsAt).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit'})}–${new Date(c.endsAt).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit'})} IST</span></td><td>${esc(c.studentName)}</td><td>${esc(c.teacherName)}</td><td>${esc(c.subjectName)}</td><td>${esc(c.status)}</td><td>${safe ? `<a class="join-class" href="${esc(safe)}" target="_blank" rel="noopener noreferrer">Join class ↗</a>` : 'Link not available'}</td></tr>`;
+      return `<tr><td>${classWhen(c)}</td><td>${esc(c.studentName)}</td><td>${esc(c.teacherName)}</td><td>${esc(c.subjectName)}</td><td>${esc(c.status)}</td><td>${safe ? `<a class="join-class" href="${esc(safe)}" target="_blank" rel="noopener noreferrer">Join class ↗</a>` : 'Link not available'}</td></tr>`;
     }).join(''); $('#parent-classes-empty').hidden = list.length > 0;
     const reports = await get('/parent/progress-reports'); const items = reports.reports || [];
     $('#parent-progress-list').innerHTML = items.length ? items.map(r => `<article class="history-entry"><div><b>${esc(r.studentName)} · ${esc(r.subjectName)}</b><span>${date(r.createdAt)} · Approved</span><p>${esc(r.topicsCovered || '')}</p>${r.homeworkAssigned ? `<p><b>Homework:</b> ${esc(r.homeworkAssigned)}</p>` : ''}</div></article>`).join('') : '<p>No approved progress reports have been shared yet.</p>';
@@ -95,7 +96,7 @@
   }));
   $$('[data-parent-timetable]').forEach(button => button.addEventListener('click', async () => {
     $$('[data-parent-timetable]').forEach(item => item.classList.toggle('active', item === button));
-    try { const params = new URLSearchParams({ view: button.dataset.parentTimetable }); if ($('#parent-timetable-date').value) params.set('date', $('#parent-timetable-date').value); const data = await get(`/parent/classes?${params}`); const list = data.classes || []; $('#parent-classes-table').innerHTML = list.map(c => { const safe=safeMeet(c.googleMeetUrl); return `<tr><td>${date(c.startsAt)}<span class="parent-secondary">${new Date(c.startsAt).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit'})}–${new Date(c.endsAt).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit'})} IST</span></td><td>${esc(c.studentName)}</td><td>${esc(c.teacherName)}</td><td>${esc(c.subjectName)}</td><td>${esc(c.status)}</td><td>${safe?`<a class="join-class" href="${esc(safe)}" target="_blank" rel="noopener noreferrer">Join class ↗</a>`:'Link not available'}</td></tr>`; }).join(''); $('#parent-classes-empty').hidden=list.length>0; } catch(error) { notice(error.message,true); }
+    try { const params = new URLSearchParams({ view: button.dataset.parentTimetable }); if ($('#parent-timetable-date').value) params.set('date', $('#parent-timetable-date').value); const data = await get(`/parent/classes?${params}`); const list = data.classes || []; $('#parent-classes-table').innerHTML = list.map(c => { const safe=safeMeet(c.googleMeetUrl); return `<tr><td>${classWhen(c)}</td><td>${esc(c.studentName)}</td><td>${esc(c.teacherName)}</td><td>${esc(c.subjectName)}</td><td>${esc(c.status)}</td><td>${safe?`<a class="join-class" href="${esc(safe)}" target="_blank" rel="noopener noreferrer">Join class ↗</a>`:'Link not available'}</td></tr>`; }).join(''); $('#parent-classes-empty').hidden=list.length>0; } catch(error) { notice(error.message,true); }
   }));
   $('#parent-timetable-date').addEventListener('change', () => { const view=$('[data-parent-timetable].active')?.dataset.parentTimetable||'weekly'; const button=$(`[data-parent-timetable="${view}"]`); button?.click(); });
   async function init() {

@@ -7,8 +7,8 @@
   let csrfToken = ''; let currentTeacher = null; let classCache = [];
   const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[ch]));
   const money = value => new Intl.NumberFormat('en-IN', { style:'currency', currency:'INR' }).format(Number(value || 0));
-  const date = value => value ? new Date(value).toLocaleDateString('en-IN', { timeZone:'Asia/Kolkata', weekday:'short', day:'numeric', month:'short', year:'numeric' }) : '—';
-  const time = value => value ? new Date(value).toLocaleTimeString('en-IN', { timeZone:'Asia/Kolkata', hour:'2-digit', minute:'2-digit' }) : '—';
+  const date = (value, timezone = 'Asia/Kolkata') => value ? new Date(value).toLocaleDateString('en-IN', { timeZone:timezone, weekday:'short', day:'numeric', month:'short', year:'numeric' }) : '—';
+  const time = (value, timezone = 'Asia/Kolkata') => value ? new Date(value).toLocaleTimeString('en-IN', { timeZone:timezone, hour:'2-digit', minute:'2-digit' }) : '—';
   const message = (text, error = false) => { alertBox.textContent = text; alertBox.hidden = !text; alertBox.classList.toggle('error', error); };
   const tellLogin = (text, error = false) => { const node = $('#login-alert'); node.textContent = text; node.classList.toggle('error', error); };
   const toast = text => { let node = $('#teacher-toast'); if (!node) { node = document.createElement('div'); node.id = 'teacher-toast'; node.className = 'teacher-toast'; node.setAttribute('role','status'); document.body.append(node); } node.textContent = text; node.classList.add('show'); setTimeout(() => node.classList.remove('show'), 3600); };
@@ -33,7 +33,7 @@
     const data=await api('/teacher/dashboard'); const m=data.metrics||{};
     Object.entries({students:m.assignedStudents,today:m.todayClasses,upcoming:m.upcomingClasses,completed:m.completedClasses,reports:m.pendingReports}).forEach(([k,v])=>{const el=$(`[data-stat="${k}"]`);el.textContent=v??0;});
     const list=data.upcomingClasses||[];
-    rows('#dashboard-classes',list,c=>`<tr><td>${date(c.startsAt)}<span class="secondary-cell">${time(c.startsAt)}–${time(c.endsAt)} IST</span></td><td>${esc(c.studentName)}</td><td>${esc(c.subjectName)}</td><td>${esc(c.classLevelName||'')}</td><td>${meetUrl(c.googleMeetUrl)?`<a class="join-btn" href="${esc(meetUrl(c.googleMeetUrl))}" target="_blank" rel="noopener noreferrer">Join Google Meet ↗</a>`:'Not added'}</td><td>${esc(c.status)}</td></tr>`,'#dashboard-empty');
+    rows('#dashboard-classes',list,c=>`<tr><td>${date(c.startsAt,c.studentTimezone||c.timezone||'Asia/Kolkata')}<span class="secondary-cell">${time(c.startsAt,c.studentTimezone||c.timezone||'Asia/Kolkata')}–${time(c.endsAt,c.studentTimezone||c.timezone||'Asia/Kolkata')} · ${esc(c.studentTimezone||c.timezone||'Asia/Kolkata')}</span></td><td>${esc(c.studentName)}</td><td>${esc(c.subjectName)}</td><td>${esc(c.classLevelName||'')}</td><td>${meetUrl(c.googleMeetUrl)?`<a class="join-btn" href="${esc(meetUrl(c.googleMeetUrl))}" target="_blank" rel="noopener noreferrer">Join Google Meet ↗</a>`:'Not added'}</td><td>${esc(c.status)}</td></tr>`,'#dashboard-empty');
   }
   async function loadStudents() {
     const data=await api('/teacher/students'); const list=data.students||[];
@@ -46,7 +46,7 @@
     const params=new URLSearchParams({view}); if($('#timetable-date').value) params.set('date',$('#timetable-date').value);
     const data=await api(`/teacher/classes?${params}`); classCache=data.classes||[]; return classCache;
   }
-  function classTime(c) { return `${date(c.startsAt)}<span class="secondary-cell">${time(c.startsAt)}–${time(c.endsAt)} IST</span>`; }
+  function classTime(c) { const zone=c.studentTimezone||c.timezone||'Asia/Kolkata'; return `${date(c.startsAt,zone)}<span class="secondary-cell">${time(c.startsAt,zone)}–${time(c.endsAt,zone)} · ${esc(zone)}</span>`; }
   function joinLink(c) { const safe=meetUrl(c.googleMeetUrl); return safe?`<a class="join-btn" href="${esc(safe)}" target="_blank" rel="noopener noreferrer">Join Google Meet ↗</a>`:'<span class="quiet-cell">Link not added</span>'; }
   async function loadTimetable(view='weekly') {
     const list=await getClasses(view); rows('#timetable-table',list,c=>`<tr><td>${classTime(c)}</td><td>${esc(c.studentName)}</td><td>${esc(c.subjectName)}</td><td>${esc(c.durationMinutes||Math.round((new Date(c.endsAt)-new Date(c.startsAt))/60000))} min</td><td>${joinLink(c)}</td><td>${esc(c.status)}</td></tr>`,'#timetable-empty');
@@ -65,7 +65,7 @@
   }
   function availabilityRow(row={}) { const template=$('#availability-row-template').content.cloneNode(true); const root=template.querySelector('.availability-row'); if(row.weekday!==undefined) root.querySelector('[name=weekday]').value=String(row.weekday); for(const key of ['startsAtLocal','endsAtLocal','breakStartsAtLocal','breakEndsAtLocal']) if(row[key]) root.querySelector(`[name=${key}]`).value=row[key].slice(0,5); $('#availability-rows').append(template); }
   async function loadAvailability() {
-    const data=await api('/teacher/availability'); $('#availability-rows').replaceChildren(); (data.windows||[]).forEach(availabilityRow); if(!(data.windows||[]).length) availabilityRow();
+    const data=await api('/teacher/availability'); $('#teacher-timezone').value=data.timezone||currentTeacher?.timezone||'Asia/Kolkata'; $('#availability-rows').replaceChildren(); (data.windows||[]).forEach(availabilityRow); if(!(data.windows||[]).length) availabilityRow();
     $('#unavailability-list').innerHTML=(data.unavailable||[]).map(x=>`<article class="report-entry"><b>${date(x.startsAt)} · ${time(x.startsAt)} to ${time(x.endsAt)}</b><span>${esc(x.reason||'Unavailable')}</span></article>`).join('')||'<p class="helper-note">No unavailable dates recorded.</p>';
   }
   async function loadEarnings() {
@@ -102,8 +102,8 @@
   $('#lesson-report-form').addEventListener('submit',async event=>{event.preventDefault();const data=Object.fromEntries(new FormData(event.currentTarget));data.understandingLevel=data.understandingLevel?Number(data.understandingLevel):null;try{await api('/teacher/lesson-reports',{method:'POST',body:JSON.stringify(data)});event.currentTarget.reset();toast('Lesson report submitted for RISE review.');await loadProgress();}catch(e){toast(e.message);}});
   $('#add-availability-row').addEventListener('click',()=>availabilityRow());
   $('#availability-rows').addEventListener('click',event=>{if(event.target.closest('[data-remove-window]'))event.target.closest('.availability-row').remove();});
-  $('#availability-form').addEventListener('submit',async event=>{event.preventDefault();const windows=[...$$('.availability-row')].map(row=>Object.fromEntries(new FormData(row))).map(x=>({...x,weekday:Number(x.weekday),timezone:'Asia/Kolkata'}));try{await api('/teacher/availability',{method:'PUT',body:JSON.stringify({timezone:'Asia/Kolkata',windows})});toast('Availability saved. Existing classes remain as scheduled.');await loadAvailability();}catch(e){toast(e.message);}});
-  $('#unavailable-form').addEventListener('submit',async event=>{event.preventDefault();const f=event.currentTarget;const data=Object.fromEntries(new FormData(f));data.timezone='Asia/Kolkata';try{await api('/teacher/unavailability',{method:'POST',body:JSON.stringify(data)});toast('Unavailable time added. RISE will review any existing class conflicts.');f.reset();await loadAvailability();}catch(e){toast(e.message);}});
+  $('#availability-form').addEventListener('submit',async event=>{event.preventDefault();const timezone=$('#teacher-timezone').value.trim();try{new Intl.DateTimeFormat('en',{timeZone:timezone}).format(new Date());}catch{toast('Enter a valid IANA time-zone identifier.');return;}const windows=[...$$('.availability-row')].map(row=>Object.fromEntries(new FormData(row))).map(x=>({...x,weekday:Number(x.weekday),timezone}));try{await api('/teacher/availability',{method:'PUT',body:JSON.stringify({timezone,windows})});toast('Availability saved. Existing classes remain as scheduled.');await loadAvailability();}catch(e){toast(e.message);}});
+  $('#unavailable-form').addEventListener('submit',async event=>{event.preventDefault();const f=event.currentTarget;const data=Object.fromEntries(new FormData(f));data.timezone=$('#teacher-timezone').value.trim()||'Asia/Kolkata';try{await api('/teacher/unavailability',{method:'POST',body:JSON.stringify(data)});toast('Unavailable time added. RISE will review any existing class conflicts.');f.reset();await loadAvailability();}catch(e){toast(e.message);}});
   $('#teacher-menu-toggle').addEventListener('click',()=>{const side=$('#teacher-sidebar');const open=!side.classList.contains('open');side.classList.toggle('open',open);$('#teacher-menu-toggle').setAttribute('aria-expanded',String(open));});
   async function boot(){if(!base){tellLogin('Teacher sign-in requires a configured authenticated API. No teacher or student records are stored in this browser.',true);return;}try{await establishSession();}catch(error){tellLogin(error.message,true);}}
   boot();

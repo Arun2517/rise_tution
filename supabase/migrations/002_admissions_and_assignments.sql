@@ -273,11 +273,17 @@ CREATE INDEX audit_events_entity_idx ON public.audit_events(entity_type, entity_
 
 CREATE FUNCTION public.rise_teacher_id() RETURNS UUID
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
-  SELECT t.id FROM public.teachers t WHERE t.user_id = auth.uid() LIMIT 1
+  SELECT t.id FROM public.teachers t
+  JOIN public.users u ON u.id=t.user_id AND u.status='active'
+  JOIN public.user_roles ur ON ur.user_id=u.id JOIN public.roles r ON r.id=ur.role_id AND r.role_key='teacher'
+  WHERE t.user_id = auth.uid() LIMIT 1
 $$;
 CREATE FUNCTION public.rise_parent_id() RETURNS UUID
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
-  SELECT p.id FROM public.parents p WHERE p.user_id = auth.uid() LIMIT 1
+  SELECT p.id FROM public.parents p
+  JOIN public.users u ON u.id=p.user_id AND u.status='active'
+  JOIN public.user_roles ur ON ur.user_id=u.id JOIN public.roles r ON r.id=ur.role_id AND r.role_key='parent'
+  WHERE p.user_id = auth.uid() LIMIT 1
 $$;
 CREATE FUNCTION public.rise_teacher_has_student(target_student UUID) RETURNS BOOLEAN
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$

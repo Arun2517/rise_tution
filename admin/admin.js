@@ -57,6 +57,7 @@
     if (Number.isNaN(date.getTime())) return escape(value);
     return new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' }).format(date);
   }
+  const formatInr = value => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Number(value || 0));
   function formatDateTime(date, time) {
     if (!date || !time) return 'Time not set';
     return `${formatDate(`${date}T${time}:00+05:30`)} · ${escape(time)} IST`;
@@ -67,13 +68,20 @@
     const date = `${part('year')}${part('month')}${part('day')}`;
     return `RISE-${date}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
   }
+  function makeStudentRef() {
+    const date = new Intl.DateTimeFormat('en', { timeZone: 'Asia/Kolkata', year: '2-digit', month: '2-digit' }).format(new Date()).replace('/', '');
+    let reference;
+    do { reference = `RISE-ST-${date}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`; }
+    while (data.students.some(student => student.studentReference === reference));
+    return reference;
+  }
   function studentSubjects(student) { return csv(student?.subjects); }
   function teacherName(teacherId) { return data.teachers.find(item => item.id === teacherId)?.name || 'Teacher not selected'; }
   function studentName(studentId, fallback = '') { return data.students.find(item => item.id === studentId)?.name || fallback || 'Enquiry student'; }
   function setView(name) {
     $$('.view-panel').forEach(panel => panel.classList.toggle('active', panel.id === `view-${name}`));
     $$('.nav-item').forEach(button => button.classList.toggle('active', button.dataset.view === name));
-    $('#current-view-label').textContent = ({ assignments: 'Teacher assignments', demos: 'Demo bookings', invoices: 'Invoices', 'payment-verification': 'Payment verification', 'financial-reports': 'Financial reports', 'payment-settings': 'Payment settings', 'class-operations': 'Class operations' })[name] || name[0].toUpperCase() + name.slice(1);
+    $('#current-view-label').textContent = ({ assignments: 'Teacher assignments', demos: 'Demo bookings', invoices: 'Invoices', quotations: 'Fee quotations', 'payment-verification': 'Payment verification', 'financial-reports': 'Financial reports', 'payment-settings': 'Payment settings', 'class-operations': 'Class operations' })[name] || name[0].toUpperCase() + name.slice(1);
     $('#sidebar').classList.remove('open');
     $('#sidebar-toggle').setAttribute('aria-expanded', 'false');
     history.replaceState(null, '', `#${name}`);
@@ -85,7 +93,7 @@
     return `<button class="mini-action ${extra}" data-action="${name}" data-id="${escape(recordId)}">${escape(label)}</button>`;
   }
   function emptyRows() {
-    ['dashboard-enquiries', 'dashboard-demos', 'teachers-table', 'subjects-table', 'students-table', 'enquiries-table', 'assignments-table', 'demos-table', 'sessions-table', 'assignment-history'].forEach(idName => {
+    ['dashboard-enquiries', 'dashboard-demos', 'dashboard-classes', 'teachers-table', 'subjects-table', 'students-table', 'enquiries-table', 'assignments-table', 'demos-table', 'sessions-table', 'assignment-history'].forEach(idName => {
       const empty = $(`[data-empty="${idName}"]`);
       const content = $(`#${idName}`);
       const hasVisibleRecords = Boolean(content?.children.length);
@@ -98,13 +106,17 @@
     emptyRows();
   }
   function renderMetrics() {
+    const upcoming = data.sessions.filter(session => ['Scheduled', 'Rescheduled'].includes(session.status) && new Date(`${session.date}T${session.start}:00+05:30`) >= new Date());
     const metrics = {
-      students: data.students.length,
-      teachers: data.teachers.length,
+      totalEnquiries: data.enquiries.length,
       enquiries: data.enquiries.filter(enquiry => ['New', 'Contacted', 'Awaiting Confirmation'].includes(enquiry.status)).length,
       activeStudents: data.students.filter(student => student.status === 'Active').length,
       demos: data.demos.filter(demo => demo.status === 'Confirmed').length,
-      assignments: data.assignments.filter(assignment => assignment.status === 'Active').length
+      completedDemos: data.demos.filter(demo => demo.status === 'Completed').length,
+      admissions: data.enquiries.filter(enquiry => enquiry.status === 'Admitted').length,
+      activeTeachers: data.teachers.filter(teacher => teacher.status === 'Approved').length,
+      upcomingClasses: upcoming.length,
+      revenue: '—', pendingPayments: '—'
     };
     Object.entries(metrics).forEach(([key, value]) => { const target = $(`[data-metric="${key}"]`); if (target) target.textContent = value; });
     const count = $('[data-count="enquiries"]'); if (count) count.textContent = metrics.enquiries;
@@ -116,7 +128,8 @@
     $('#teachers-table').innerHTML = items.map(teacher => {
       const learnerCount = data.assignments.filter(a => a.teacherId === teacher.id && a.status === 'Active').length;
       const photo = teacher.photo ? `<img src="${teacher.photo}" alt="">` : `<span class="image-fallback">${escape((teacher.name || '?').slice(0, 1).toUpperCase())}</span>`;
-      return `<tr><td><div class="image-cell">${photo}<div><span class="cell-primary">${escape(teacher.name)}</span><span class="cell-secondary">${escape(teacher.email)}</span></div></div></td><td>${escape(csv(teacher.subjects).join(', ') || '—')}</td><td>${escape(csv(teacher.classes).join(', ') || '—')}</td><td>${escape(csv(teacher.syllabuses).join(', ') || '—')}</td><td>${pill(teacher.status)}</td><td><div class="table-actions">${action('edit-teacher', teacher.id, 'Edit')}${action(teacher.status === 'Approved' ? 'deactivate-teacher' : 'approve-teacher', teacher.id, teacher.status === 'Approved' ? 'Deactivate' : teacher.status === 'Inactive' ? 'Activate' : 'Approve')}${action('teacher-students', teacher.id, `Students (${learnerCount})`)}${action('teacher-schedule', teacher.id, 'Schedule')}</div></td></tr>`;
+      const compensation = teacher.compensationAmountInr === '' || teacher.compensationAmountInr == null ? 'Not configured' : `${formatInr(teacher.compensationAmountInr)} · ${teacher.compensationModel || 'Agreed'}`;
+      return `<tr><td><div class="image-cell">${photo}<div><span class="cell-primary">${escape(teacher.name)}</span><span class="cell-secondary">${escape(teacher.email)}</span></div></div></td><td>${escape(csv(teacher.subjects).join(', ') || '—')}</td><td>${escape(csv(teacher.classes).join(', ') || '—')}</td><td>${escape(csv(teacher.syllabuses).join(', ') || '—')}</td><td>${escape(compensation)}</td><td>${pill(teacher.status)}</td><td><div class="table-actions">${action('edit-teacher', teacher.id, 'Edit')}${action(teacher.status === 'Approved' ? 'deactivate-teacher' : 'approve-teacher', teacher.id, teacher.status === 'Approved' ? 'Deactivate' : teacher.status === 'Inactive' ? 'Activate' : 'Approve')}${action('teacher-students', teacher.id, `Students (${learnerCount})`)}${action('teacher-schedule', teacher.id, 'Schedule')}</div></td></tr>`;
     }).join('');
   }
   function renderSubjects() {
@@ -140,7 +153,7 @@
     const query = ($('[data-search="students"]')?.value || '').trim().toLowerCase();
     const filter = $('[data-filter="student-status"]')?.value || 'all';
     const items = data.students.filter(student => (!query || `${student.name} ${student.parentName} ${student.phone} ${student.subjects}`.toLowerCase().includes(query)) && (filter === 'all' || student.status === filter));
-    $('#students-table').innerHTML = items.map(student => `<tr><td><span class="cell-primary">${escape(student.name)}</span><span class="cell-secondary">${escape(student.email || student.phone || '')}</span></td><td>${escape(student.classLevel || '—')}<span class="cell-secondary">${escape(student.syllabus || 'Syllabus not set')}</span></td><td>${escape(csv(student.subjects).join(', ') || '—')}</td><td>${escape(student.programme || 'School tuition')}</td><td>${escape(student.parentName || '—')}<span class="cell-secondary">${escape(student.parentPhone || '')}</span></td><td>${pill(student.status)}</td><td><div class="table-actions">${action('edit-student', student.id, 'Edit')}${action(student.status === 'Active' ? 'pause-student' : 'activate-student', student.id, student.status === 'Active' ? 'Pause' : 'Activate')}</div></td></tr>`).join('');
+    $('#students-table').innerHTML = items.map(student => `<tr><td><span class="cell-primary">${escape(student.name)}</span><span class="cell-secondary">${escape(student.studentReference || 'Prototype ID not assigned')}</span></td><td>${escape(student.classLevel || '—')}<span class="cell-secondary">${escape(student.syllabus || 'Syllabus not set')}</span></td><td>${escape(csv(student.subjects).join(', ') || '—')}</td><td>${escape(student.programme || 'School tuition')}</td><td>${escape(student.parentName || '—')}<span class="cell-secondary">${escape(student.parentPhone || '')}</span></td><td>${pill(student.status)}</td><td><div class="table-actions">${action('edit-student', student.id, 'Edit')}${action(student.status === 'Active' ? 'pause-student' : 'activate-student', student.id, student.status === 'Active' ? 'Pause' : 'Activate')}</div></td></tr>`).join('');
   }
   function renderEnquiries() {
     const query = ($('[data-search="enquiries"]')?.value || '').trim().toLowerCase();
@@ -178,6 +191,8 @@
     $('#dashboard-enquiries').innerHTML = enquiries.map(e => `<tr><td class="cell-primary">${escape(e.reference)}</td><td>${escape(e.studentName)}</td><td>${escape(e.classLevel)}</td><td>${escape(e.programme || 'School tuition')}</td><td>${pill(e.status)}</td></tr>`).join('');
     const demos = data.demos.filter(d => d.status === 'Confirmed').sort((a, b) => `${a.date}${a.start}`.localeCompare(`${b.date}${b.start}`)).slice(0, 5);
     $('#dashboard-demos').innerHTML = demos.map(d => `<div class="compact-item"><b>${escape(studentName(d.studentId, d.studentName))} · ${escape(d.subject)}</b><span>${formatDateTime(d.date, d.start)} with ${escape(teacherName(d.teacherId))}</span></div>`).join('');
+    const upcoming = data.sessions.filter(s => ['Scheduled', 'Rescheduled'].includes(s.status) && new Date(`${s.date}T${s.start}:00+05:30`) >= new Date()).sort((a, b) => `${a.date} ${a.start}`.localeCompare(`${b.date} ${b.start}`)).slice(0, 6);
+    $('#dashboard-classes').innerHTML = upcoming.map(s => `<div class="compact-item"><b>${escape(studentName(s.studentId))} · ${escape(s.subject)}</b><span>${formatDateTime(s.date, s.start)}–${escape(s.end)} IST · ${escape(teacherName(s.teacherId))}</span></div>`).join('');
   }
   function renderHistory() {
     const target = $('#assignment-history');
@@ -194,7 +209,7 @@
     } else if (options.textarea) {
       control = `<textarea data-key="${key}"${required}${placeholder}>${escape(value)}</textarea>`;
     } else {
-      control = `<input data-key="${key}" type="${type}" value="${type === 'file' ? '' : escape(value)}"${required}${placeholder}${options.accept ? ` accept="${options.accept}"` : ''} ${type === 'file' ? '' : 'autocomplete="off"'}>`;
+      control = `<input data-key="${key}" type="${type}" value="${type === 'file' ? '' : escape(value)}"${type === 'checkbox' && (options.checked || value === true || value === 'true') ? ' checked' : ''}${required}${placeholder}${options.accept ? ` accept="${options.accept}"` : ''} ${type === 'file' ? '' : 'autocomplete="off"'}>`;
     }
     return `<label class="field${full}">${escape(label)}${control}${options.help ? `<small>${escape(options.help)}</small>` : ''}</label>`;
   }
@@ -222,33 +237,45 @@
     if (type === 'teacher') return [
       field('Full name', 'name', record.name, { required: true }), field('Email', 'email', record.email, { type: 'email', required: true }),
       field('Phone number', 'phone', record.phone, { type: 'tel', required: true }), field('Qualifications', 'qualifications', record.qualifications, { placeholder: 'Degrees or relevant qualifications' }),
-      field('Teaching experience (years)', 'experience', record.experience, { type: 'number' }), field('Profile photograph', 'photoFile', '', { type: 'file', accept: 'image/*', help: record.photo ? 'Current photo is retained unless replaced.' : 'Optional. Prototype photo is stored in this browser only.' }),
+      field('Teaching experience (years)', 'experience', record.experience, { type: 'number' }),
+      field('Teacher time zone (IANA)', 'timezone', record.timezone || 'Asia/Kolkata', { required: true, placeholder: 'Asia/Kolkata, Europe/London' }),
+      field('Compensation model', 'compensationModel', record.compensationModel || '', { select: selectOptions([{ value: 'per_class', label: 'Per class' }, { value: 'per_hour', label: 'Per hour' }, { value: 'monthly_fixed', label: 'Monthly fixed' }], 'Not configured') }),
+      field('Agreed compensation (₹)', 'compensationAmountInr', record.compensationAmountInr, { type: 'number', min: '0', step: '0.01' }),
+      field('Compensation effective from', 'compensationEffectiveFrom', record.compensationEffectiveFrom, { type: 'date' }),
+      field('Profile photograph', 'photoFile', '', { type: 'file', accept: 'image/*', help: record.photo ? 'Current photo is retained unless replaced.' : 'Optional. Prototype photo is stored in this browser only.' }),
       field('Subjects taught', 'subjects', csv(record.subjects).join(', '), { full: true, required: true, placeholder: 'Enter qualified subjects', help: 'Map the teacher to each matching subject name in the catalogue. Add only subjects supported by verified qualifications.' }),
       field('Eligible class levels', 'classes', csv(record.classes).join(', '), { full: true, required: true, placeholder: 'Classes 6–8, Classes 9–10' }),
-      field('Syllabus expertise', 'syllabuses', csv(record.syllabuses).join(', '), { full: true, required: true, placeholder: 'CBSE, ICSE, Kerala State Syllabus' }),
-      field('Availability', 'availability', record.availability, { full: true, textarea: true, required: true, placeholder: 'Monday 16:00-18:00\nWednesday 17:00-19:00', help: 'Use one line per window: Monday 16:00-18:00. Times use India local time.' }),
+      field('Syllabus expertise', 'syllabuses', csv(record.syllabuses).join(', '), { full: true, required: true, placeholder: 'CBSE, Kerala State' }),
+      field('Availability', 'availability', record.availability, { full: true, textarea: true, required: true, placeholder: 'Monday 16:00-18:00\nWednesday 17:00-19:00', help: 'Use one line per weekly window in the teacher time zone.' }),
       field('Approval status', 'status', record.status || 'Pending approval', { select: selectOptions(['Pending approval', 'Approved', 'Inactive'], 'Choose status') })
     ].join('');
     if (type === 'subject') return [
       field('Subject name', 'name', record.name, { required: true, placeholder: 'Enter a configured subject name' }),
       field('Subject group', 'category', record.category, { placeholder: 'Languages, Science, Social Science, Computing' }),
       field('Eligible grades / classes', 'classes', csv(record.classes).join(', '), { full: true, required: true, placeholder: 'Classes 6–8, Classes 9–10', help: 'List only grades for which this subject is intended to be offered.' }),
-      field('Syllabus scope', 'syllabuses', csv(record.syllabuses).join(', '), { full: true, placeholder: 'CBSE, Kerala State Syllabus' }),
+      field('Syllabus scope', 'syllabuses', csv(record.syllabuses).join(', '), { full: true, placeholder: 'CBSE, Kerala State' }),
       field('Curriculum or syllabus notes', 'curriculum', record.curriculum, { full: true, textarea: true, placeholder: 'Optional curriculum scope or topic notes' }),
       field('Catalogue status', 'status', record.status || 'Active', { select: selectOptions(['Active', 'Inactive'], 'Choose status') })
     ].join('');
     if (type === 'student') return [
-      field('Student name', 'name', record.name, { required: true }), field('Class level', 'classLevel', record.classLevel, { required: true, placeholder: 'Classes 6–8' }),
+      field('Student name', 'name', record.name, { required: true }), field('Class level', 'classLevel', record.classLevel, { required: true, placeholder: 'Class 1–12' }),
       field('Parent / guardian name', 'parentName', record.parentName, { required: true }), field('Parent phone', 'parentPhone', record.parentPhone, { required: true }),
-      field('Parent email', 'email', record.email, { type: 'email' }), field('Syllabus', 'syllabus', record.syllabus, { placeholder: 'CBSE / ICSE / Kerala State' }),
+      field('Parent email', 'email', record.email, { type: 'email' }), field('Country', 'country', record.country, { required: true }),
+      field('City', 'city', record.city, { required: true }), field('Student time zone (IANA)', 'timezone', record.timezone || 'Asia/Kolkata', { required: true, placeholder: 'Asia/Kolkata, Europe/London' }),
+      field('Syllabus', 'syllabus', record.syllabus, { select: selectOptions(['CBSE', 'Kerala State'], 'Choose syllabus'), required: true }),
       field('Subjects required', 'subjects', csv(record.subjects).join(', '), { full: true, required: true, placeholder: 'Enter one or more subjects, separated by commas' }),
+      field('Preferred sessions per week', 'sessionsPerWeek', record.sessionsPerWeek, { type: 'number', min: '1', max: '14' }),
+      field('Preferred session duration (minutes)', 'sessionMinutes', record.sessionMinutes, { type: 'number', min: '15', max: '240' }),
+      field('Preferred days and timings', 'preferredTimings', record.preferredTimings, { full: true, placeholder: 'Use the student local time zone' }),
+      field('Learning requirements', 'requirements', record.requirements, { full: true, textarea: true }),
+      field('Parent consent recorded', 'consentStatus', record.consentStatus || 'Not recorded', { select: selectOptions(['Not recorded', 'Granted', 'Declined'], 'Choose consent status'), required: true }),
       field('Programme', 'programme', record.programme || 'Regular School Tuition', { select: selectOptions(['Regular School Tuition', 'RISE AI Future Programme', 'Both'], 'Choose programme') }),
-      field('Admission status', 'status', record.status || 'Active', { select: selectOptions(['Pending', 'Active', 'Paused'], 'Choose status') })
+      field('Admission status', 'status', record.status || 'Pending', { select: selectOptions(['Pending', 'Active', 'Paused'], 'Choose status') })
     ].join('');
     if (type === 'enquiry') return [
       field('Parent / guardian name', 'parentName', record.parentName, { required: true }), field('Parent phone', 'parentPhone', record.parentPhone, { required: true }),
       field('Parent email', 'email', record.email, { type: 'email' }), field('Student name', 'studentName', record.studentName, { required: true }),
-      field('Class level', 'classLevel', record.classLevel, { required: true, placeholder: 'Classes 6–8' }), field('Preferred syllabus', 'syllabus', record.syllabus, { placeholder: 'CBSE / ICSE / Kerala State' }),
+      field('Class level', 'classLevel', record.classLevel, { required: true, placeholder: 'Class 1–12' }), field('Preferred syllabus', 'syllabus', record.syllabus, { select: selectOptions(['CBSE', 'Kerala State'], 'Choose syllabus') }),
       field('Subjects required', 'subjects', csv(record.subjects).join(', '), { full: true, required: true, placeholder: 'Enter one or more requested subjects' }),
       field('Programme', 'programme', record.programme || 'Regular School Tuition', { select: selectOptions(['Regular School Tuition', 'RISE AI Future Programme', 'Both'], 'Choose programme') }),
       field('Preferred timings', 'preferredTimings', record.preferredTimings, { placeholder: 'Weekdays after 4 pm' }),
@@ -270,6 +297,7 @@
       field('Date (India time)', 'date', context.date || '', { type: 'date', required: true }),
       field('Start time', 'start', context.start || '16:00', { type: 'time', required: true }), field('End time', 'end', context.end || '16:45', { type: 'time', required: true }),
       field('Suitable approved teacher', 'teacherId', '', { select: selectOptions([], 'Choose a date and time first'), required: true, full: true }),
+      field('Admin-approved repeat free demo', 'repeatFreeApproved', false, { type: 'checkbox', help: 'Select only after recording an administrator approval for an additional free demo.' }),
       '<div class="field full" id="match-results"><small>Parents and teachers are notified only after a communication provider is configured.</small></div><p class="field-error full" id="field-error" role="alert"></p>'
     ].join('');
     if (type === 'session') return [
@@ -283,7 +311,7 @@
   }
   function readFields() {
     const record = {};
-    $$('[data-key]', fieldsRoot).forEach(control => { if (control.type !== 'file') record[control.dataset.key] = control.value.trim(); });
+    $$('[data-key]', fieldsRoot).forEach(control => { if (control.type !== 'file') record[control.dataset.key] = control.type === 'checkbox' ? control.checked : control.value.trim(); });
     return record;
   }
   function setError(message) { const target = $('#field-error'); if (target) target.textContent = message; else showToast(message); }
@@ -386,10 +414,11 @@
   function addHistory(message, reason = '') { data.assignmentHistory.push({ id: id(), message, reason, at: new Date().toISOString() }); }
   function admitEnquiry(enquiry) {
     if (data.students.some(s => s.enquiryId === enquiry.id)) return showToast('This enquiry already has a student record.');
-    const student = { id: id(), enquiryId: enquiry.id, name: enquiry.studentName, classLevel: enquiry.classLevel, parentName: enquiry.parentName, parentPhone: enquiry.parentPhone, email: enquiry.email, syllabus: enquiry.syllabus, subjects: csv(enquiry.subjects), programme: enquiry.programme, status: 'Active', createdAt: new Date().toISOString() };
-    data.students.push(student); enquiry.status = 'Admitted';
+    const student = { id: id(), studentReference: makeStudentRef(), enquiryId: enquiry.id, name: enquiry.studentName, classLevel: enquiry.classLevel, parentName: enquiry.parentName, parentPhone: enquiry.parentPhone, email: enquiry.email, syllabus: enquiry.syllabus, subjects: csv(enquiry.subjects), programme: enquiry.programme, status: 'Pending', consentStatus: 'Not recorded', timezone: 'Asia/Kolkata', createdAt: new Date().toISOString() };
+    data.students.push(student); enquiry.status = 'Awaiting Confirmation';
+    data.demos.filter(demo => demo.enquiryId === enquiry.id && demo.studentId === `enq:${enquiry.id}`).forEach(demo => { demo.studentId = student.id; demo.studentName = student.name; });
     addHistory(`${student.name} admitted from enquiry ${enquiry.reference}.`);
-    if (saveData()) showToast(`${student.name} added to students. Ref ${enquiry.reference}.`);
+    if (saveData()) showToast(`${student.name} has a pending admission record. Complete the student details and consent before activation. Ref ${student.studentReference}.`);
   }
   async function submitEditor(event) {
     event.preventDefault();
@@ -412,6 +441,8 @@
       const file = $('[data-key="photoFile"]', fieldsRoot)?.files?.[0];
       try { values.photo = await readPhoto(file); } catch (error) { return setError(error.message); }
       values.experience = Number(values.experience || 0);
+      try { new Intl.DateTimeFormat('en', { timeZone: values.timezone }).format(new Date()); } catch { return setError('Enter a valid IANA time-zone identifier, such as Asia/Kolkata.'); }
+      if (values.compensationAmountInr !== '') { values.compensationAmountInr = Number(values.compensationAmountInr); if (!values.compensationModel) return setError('Choose a compensation model for the agreed INR amount.'); }
       ['subjects', 'classes', 'syllabuses'].forEach(key => { values[key] = csv(values[key]); });
       if (currentEditor.id) Object.assign(data.teachers.find(t => t.id === currentEditor.id), values, { updatedAt: new Date().toISOString() });
       else data.teachers.push({ id: id(), ...values, createdAt: new Date().toISOString() });
@@ -419,9 +450,11 @@
       return;
     }
     if (currentEditor.type === 'student') {
+      try { new Intl.DateTimeFormat('en', { timeZone: values.timezone }).format(new Date()); } catch { return setError('Enter a valid IANA time-zone identifier, such as Asia/Kolkata.'); }
+      if (values.status === 'Active' && values.consentStatus !== 'Granted') return setError('Record granted parent consent before activating a student.');
       values.subjects = csv(values.subjects);
       if (currentEditor.id) Object.assign(data.students.find(s => s.id === currentEditor.id), values, { updatedAt: new Date().toISOString() });
-      else data.students.push({ id: id(), ...values, createdAt: new Date().toISOString() });
+      else data.students.push({ id: id(), studentReference: makeStudentRef(), ...values, createdAt: new Date().toISOString() });
       if (saveData()) { dialog.close(); showToast('Student record saved in this browser prototype.'); }
       return;
     }
@@ -450,12 +483,15 @@
       const source = baseForSource(values.source);
       const teacher = data.teachers.find(t => t.id === values.teacherId);
       if (!source || !teacher) return setError('Choose a valid enquiry or student and a suitable teacher.');
+      const priorFreeDemo = data.demos.find(item => item.id !== currentEditor.context.rescheduleId && item.studentId === source.studentId && item.isFreeIntroductory !== false && ['Confirmed', 'Completed', 'Rescheduled'].includes(item.status));
+      if (priorFreeDemo && !values.repeatFreeApproved) return setError('This student already used the free introductory demo. Record admin approval before scheduling another free demo.');
       if (!validTime(values.start, values.end)) return setError('The end time must be after the start time.');
       const dateDay = new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: 'Asia/Kolkata' }).format(new Date(`${values.date}T12:00:00+05:30`));
       if (!timeFits(teacher.availability, dateDay, values.start, values.end)) return setError('The selected teacher is not available for this time.');
       const conflict = slotConflicts({ teacherId: teacher.id, studentId: source.studentId, date: values.date, start: values.start, end: values.end });
       if (conflict) return setError(conflict);
-      const demo = { id: id(), enquiryId: source.enquiry?.id || '', enquiryReference: source.enquiryReference, studentId: source.studentId, studentName: source.studentName, parentName: source.parentName, parentPhone: source.parentPhone, teacherId: teacher.id, subject: values.subject, date: values.date, start: values.start, end: values.end, status: 'Confirmed', createdAt: new Date().toISOString() };
+      const demo = { id: id(), enquiryId: source.enquiry?.id || '', enquiryReference: source.enquiryReference, studentId: source.studentId, studentName: source.studentName, parentName: source.parentName, parentPhone: source.parentPhone, teacherId: teacher.id, subject: values.subject, date: values.date, start: values.start, end: values.end, isFreeIntroductory: !values.repeatFreeApproved, repeatFreeApproved: Boolean(values.repeatFreeApproved), status: 'Confirmed', createdAt: new Date().toISOString() };
+      if (values.repeatFreeApproved) addHistory(`Repeat free demo approved for ${source.studentName}.`, `${values.subject} · approval recorded in browser prototype`);
       data.demos.push(demo);
       if (currentEditor.context.rescheduleId) {
         const previousDemo = data.demos.find(item => item.id === currentEditor.context.rescheduleId);
@@ -530,7 +566,7 @@
     if (actionName === 'admit-enquiry') { const e = data.enquiries.find(item => item.id === recordId); if (e) admitEnquiry(e); return; }
     if (actionName === 'schedule-enquiry-demo') return openDemoForEnquiry(recordId);
     if (actionName === 'end-assignment') return closeAssignment(recordId);
-    if (actionName === 'activate-student' || actionName === 'pause-student') { const s = data.students.find(item => item.id === recordId); if (s) { s.status = actionName === 'activate-student' ? 'Active' : 'Paused'; saveData(); } return; }
+    if (actionName === 'activate-student' || actionName === 'pause-student') { const s = data.students.find(item => item.id === recordId); if (s) { if (actionName === 'activate-student' && s.consentStatus !== 'Granted') { showToast('Record parent consent before activating this student.'); return; } s.status = actionName === 'activate-student' ? 'Active' : 'Paused'; if (actionName === 'activate-student' && s.enquiryId) { const enquiry = data.enquiries.find(item => item.id === s.enquiryId); if (enquiry) enquiry.status = 'Admitted'; } saveData(); } return; }
     if (actionName === 'demo-cancel' || actionName === 'demo-complete') { const d = data.demos.find(item => item.id === recordId); if (d) { d.status = actionName === 'demo-cancel' ? 'Cancelled' : 'Completed'; d.updatedAt = new Date().toISOString(); if (d.status === 'Completed' && d.enquiryId) { const enquiry = data.enquiries.find(item => item.id === d.enquiryId); if (enquiry && enquiry.status !== 'Admitted') enquiry.status = 'Demo Completed'; } saveData(); showToast(`Demo ${d.status.toLowerCase()}.`); } return; }
     if (actionName === 'reschedule-demo') { const d = data.demos.find(item => item.id === recordId); if (!d) return; showToast('Choose a new slot. The old booking will be marked as rescheduled after the new slot is confirmed.'); return openEditor('demo', d, { source: String(d.studentId || '').startsWith('enq:') ? d.studentId : d.studentId ? `stu:${d.studentId}` : `enq:${d.enquiryId}`, subject: d.subject, date: d.date, start: d.start, end: d.end, rescheduleId: d.id }); }
     if (actionName === 'session-complete' || actionName === 'session-cancel') { const s = data.sessions.find(item => item.id === recordId); if (s) { s.status = actionName === 'session-complete' ? 'Completed' : 'Cancelled'; s.updatedAt = new Date().toISOString(); saveData(); } return; }
