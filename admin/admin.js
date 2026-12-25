@@ -3,7 +3,7 @@
   const STORAGE_KEY = 'rise.admin.prototype.v1';
   const ENQUIRY_STATUSES = ['New', 'Contacted', 'Demo Scheduled', 'Demo Completed', 'Awaiting Confirmation', 'Admitted', 'Rejected'];
   const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-  const emptyData = () => ({ teachers: [], students: [], enquiries: [], assignments: [], assignmentHistory: [], demos: [], sessions: [], settings: { timezone: 'Asia/Kolkata' } });
+  const emptyData = () => ({ subjects: [], teachers: [], students: [], enquiries: [], assignments: [], assignmentHistory: [], demos: [], sessions: [], settings: { timezone: 'Asia/Kolkata' } });
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
   const dialog = $('#entity-dialog');
@@ -85,7 +85,7 @@
     return `<button class="mini-action ${extra}" data-action="${name}" data-id="${escape(recordId)}">${escape(label)}</button>`;
   }
   function emptyRows() {
-    ['dashboard-enquiries', 'dashboard-demos', 'teachers-table', 'students-table', 'enquiries-table', 'assignments-table', 'demos-table', 'sessions-table', 'assignment-history'].forEach(idName => {
+    ['dashboard-enquiries', 'dashboard-demos', 'teachers-table', 'subjects-table', 'students-table', 'enquiries-table', 'assignments-table', 'demos-table', 'sessions-table', 'assignment-history'].forEach(idName => {
       const empty = $(`[data-empty="${idName}"]`);
       const content = $(`#${idName}`);
       const hasVisibleRecords = Boolean(content?.children.length);
@@ -94,7 +94,7 @@
     });
   }
   function renderAll() {
-    renderMetrics(); renderTeachers(); renderStudents(); renderEnquiries(); renderAssignments(); renderDemos(); renderSessions(); renderDashboard(); renderHistory();
+    renderMetrics(); renderTeachers(); renderSubjects(); renderStudents(); renderEnquiries(); renderAssignments(); renderDemos(); renderSessions(); renderDashboard(); renderHistory();
     emptyRows();
   }
   function renderMetrics() {
@@ -117,6 +117,23 @@
       const learnerCount = data.assignments.filter(a => a.teacherId === teacher.id && a.status === 'Active').length;
       const photo = teacher.photo ? `<img src="${teacher.photo}" alt="">` : `<span class="image-fallback">${escape((teacher.name || '?').slice(0, 1).toUpperCase())}</span>`;
       return `<tr><td><div class="image-cell">${photo}<div><span class="cell-primary">${escape(teacher.name)}</span><span class="cell-secondary">${escape(teacher.email)}</span></div></div></td><td>${escape(csv(teacher.subjects).join(', ') || '—')}</td><td>${escape(csv(teacher.classes).join(', ') || '—')}</td><td>${escape(csv(teacher.syllabuses).join(', ') || '—')}</td><td>${pill(teacher.status)}</td><td><div class="table-actions">${action('edit-teacher', teacher.id, 'Edit')}${action(teacher.status === 'Approved' ? 'deactivate-teacher' : 'approve-teacher', teacher.id, teacher.status === 'Approved' ? 'Deactivate' : teacher.status === 'Inactive' ? 'Activate' : 'Approve')}${action('teacher-students', teacher.id, `Students (${learnerCount})`)}${action('teacher-schedule', teacher.id, 'Schedule')}</div></td></tr>`;
+    }).join('');
+  }
+  function renderSubjects() {
+    const target = $('#subjects-table');
+    if (!target) return;
+    target.innerHTML = data.subjects.map(subject => {
+      const classes = csv(subject.classes).map(value => value.toLowerCase());
+      const syllabuses = csv(subject.syllabuses).map(value => value.toLowerCase());
+      const teachers = data.teachers.filter(teacher => teacher.status === 'Approved'
+        && csv(teacher.subjects).some(value => value.toLowerCase() === subject.name.toLowerCase())
+        && classes.length && classes.some(value => csv(teacher.classes).some(item => item.toLowerCase() === value))
+        && (!syllabuses.length || syllabuses.some(value => csv(teacher.syllabuses).some(item => item.toLowerCase() === value || item.toLowerCase() === 'all'))));
+      const coverage = !teachers.length ? 'No approved teacher mapped'
+        : teachers.some(teacher => String(teacher.availability || '').trim())
+          ? `${teachers.length} approved teacher${teachers.length === 1 ? '' : 's'} · check requested time`
+          : `${teachers.length} approved teacher${teachers.length === 1 ? '' : 's'} · availability not entered`;
+      return `<tr><td><span class="cell-primary">${escape(subject.name)}</span><span class="cell-secondary">${escape(subject.category || 'School subject')}</span></td><td>${escape(csv(subject.classes).join(', ') || 'Not set')}</td><td>${escape(csv(subject.syllabuses).join(', ') || 'Not set')}</td><td>${escape(coverage)}</td><td>${escape(subject.curriculum || 'Not set')}</td><td>${pill(subject.status || 'Active')}</td><td><div class="table-actions">${action('edit-subject', subject.id, 'Edit')}${action(subject.status === 'Active' ? 'deactivate-subject' : 'activate-subject', subject.id, subject.status === 'Active' ? 'Deactivate' : 'Activate')}</div></td></tr>`;
     }).join('');
   }
   function renderStudents() {
@@ -206,17 +223,25 @@
       field('Full name', 'name', record.name, { required: true }), field('Email', 'email', record.email, { type: 'email', required: true }),
       field('Phone number', 'phone', record.phone, { type: 'tel', required: true }), field('Qualifications', 'qualifications', record.qualifications, { placeholder: 'Degrees or relevant qualifications' }),
       field('Teaching experience (years)', 'experience', record.experience, { type: 'number' }), field('Profile photograph', 'photoFile', '', { type: 'file', accept: 'image/*', help: record.photo ? 'Current photo is retained unless replaced.' : 'Optional. Prototype photo is stored in this browser only.' }),
-      field('Subjects taught', 'subjects', csv(record.subjects).join(', '), { full: true, required: true, placeholder: 'Mathematics, Physics, English' }),
+      field('Subjects taught', 'subjects', csv(record.subjects).join(', '), { full: true, required: true, placeholder: 'Enter qualified subjects', help: 'Map the teacher to each matching subject name in the catalogue. Add only subjects supported by verified qualifications.' }),
       field('Eligible class levels', 'classes', csv(record.classes).join(', '), { full: true, required: true, placeholder: 'Classes 6–8, Classes 9–10' }),
       field('Syllabus expertise', 'syllabuses', csv(record.syllabuses).join(', '), { full: true, required: true, placeholder: 'CBSE, ICSE, Kerala State Syllabus' }),
       field('Availability', 'availability', record.availability, { full: true, textarea: true, required: true, placeholder: 'Monday 16:00-18:00\nWednesday 17:00-19:00', help: 'Use one line per window: Monday 16:00-18:00. Times use India local time.' }),
       field('Approval status', 'status', record.status || 'Pending approval', { select: selectOptions(['Pending approval', 'Approved', 'Inactive'], 'Choose status') })
     ].join('');
+    if (type === 'subject') return [
+      field('Subject name', 'name', record.name, { required: true, placeholder: 'Enter a configured subject name' }),
+      field('Subject group', 'category', record.category, { placeholder: 'Languages, Science, Social Science, Computing' }),
+      field('Eligible grades / classes', 'classes', csv(record.classes).join(', '), { full: true, required: true, placeholder: 'Classes 6–8, Classes 9–10', help: 'List only grades for which this subject is intended to be offered.' }),
+      field('Syllabus scope', 'syllabuses', csv(record.syllabuses).join(', '), { full: true, placeholder: 'CBSE, Kerala State Syllabus' }),
+      field('Curriculum or syllabus notes', 'curriculum', record.curriculum, { full: true, textarea: true, placeholder: 'Optional curriculum scope or topic notes' }),
+      field('Catalogue status', 'status', record.status || 'Active', { select: selectOptions(['Active', 'Inactive'], 'Choose status') })
+    ].join('');
     if (type === 'student') return [
       field('Student name', 'name', record.name, { required: true }), field('Class level', 'classLevel', record.classLevel, { required: true, placeholder: 'Classes 6–8' }),
       field('Parent / guardian name', 'parentName', record.parentName, { required: true }), field('Parent phone', 'parentPhone', record.parentPhone, { required: true }),
       field('Parent email', 'email', record.email, { type: 'email' }), field('Syllabus', 'syllabus', record.syllabus, { placeholder: 'CBSE / ICSE / Kerala State' }),
-      field('Subjects required', 'subjects', csv(record.subjects).join(', '), { full: true, required: true, placeholder: 'Mathematics, English' }),
+      field('Subjects required', 'subjects', csv(record.subjects).join(', '), { full: true, required: true, placeholder: 'Enter one or more subjects, separated by commas' }),
       field('Programme', 'programme', record.programme || 'Regular School Tuition', { select: selectOptions(['Regular School Tuition', 'RISE AI Future Programme', 'Both'], 'Choose programme') }),
       field('Admission status', 'status', record.status || 'Active', { select: selectOptions(['Pending', 'Active', 'Paused'], 'Choose status') })
     ].join('');
@@ -224,7 +249,7 @@
       field('Parent / guardian name', 'parentName', record.parentName, { required: true }), field('Parent phone', 'parentPhone', record.parentPhone, { required: true }),
       field('Parent email', 'email', record.email, { type: 'email' }), field('Student name', 'studentName', record.studentName, { required: true }),
       field('Class level', 'classLevel', record.classLevel, { required: true, placeholder: 'Classes 6–8' }), field('Preferred syllabus', 'syllabus', record.syllabus, { placeholder: 'CBSE / ICSE / Kerala State' }),
-      field('Subjects required', 'subjects', csv(record.subjects).join(', '), { full: true, required: true, placeholder: 'Mathematics, English, Physics' }),
+      field('Subjects required', 'subjects', csv(record.subjects).join(', '), { full: true, required: true, placeholder: 'Enter one or more requested subjects' }),
       field('Programme', 'programme', record.programme || 'Regular School Tuition', { select: selectOptions(['Regular School Tuition', 'RISE AI Future Programme', 'Both'], 'Choose programme') }),
       field('Preferred timings', 'preferredTimings', record.preferredTimings, { placeholder: 'Weekdays after 4 pm' }),
       field('Learning requirements', 'requirements', record.requirements, { full: true, textarea: true, placeholder: 'Topics, goals, or support requested' }),
@@ -314,6 +339,10 @@
   }
   function teacherMatches(student, subject, day, start, end, date = '') {
     const syllabus = String(student.syllabus || '').toLowerCase();
+    const catalogue = data.subjects.find(item => item.name.toLowerCase() === String(subject).toLowerCase());
+    if (data.subjects.length && (!catalogue || catalogue.status !== 'Active')) return [];
+    if (catalogue && csv(catalogue.classes).length && !csv(catalogue.classes).some(item => item.toLowerCase() === String(student.classLevel || '').toLowerCase())) return [];
+    if (catalogue && csv(catalogue.syllabuses).length && syllabus && !csv(catalogue.syllabuses).some(item => item.toLowerCase() === syllabus)) return [];
     return data.teachers.filter(teacher => {
       if (teacher.status !== 'Approved') return false;
       if (!csv(teacher.subjects).some(item => item.toLowerCase() === String(subject).toLowerCase())) return false;
@@ -368,6 +397,17 @@
     const invalid = controls.find(control => control.required && !control.value.trim());
     if (invalid) { invalid.focus(); return setError('Complete the required fields.'); }
     const values = readFields();
+    if (currentEditor.type === 'subject') {
+      values.name = values.name.trim();
+      const duplicate = data.subjects.some(subject => subject.id !== currentEditor.id && subject.name.toLowerCase() === values.name.toLowerCase());
+      if (duplicate) return setError('A subject with this name is already in the catalogue.');
+      values.classes = csv(values.classes);
+      values.syllabuses = csv(values.syllabuses);
+      if (currentEditor.id) Object.assign(data.subjects.find(subject => subject.id === currentEditor.id), values, { updatedAt: new Date().toISOString() });
+      else data.subjects.push({ id: id(), ...values, createdAt: new Date().toISOString() });
+      if (saveData()) { dialog.close(); showToast('Subject catalogue entry saved in this browser prototype.'); }
+      return;
+    }
     if (currentEditor.type === 'teacher') {
       const file = $('[data-key="photoFile"]', fieldsRoot)?.files?.[0];
       try { values.photo = await readPhoto(file); } catch (error) { return setError(error.message); }
@@ -472,12 +512,15 @@
     const recordId = button.dataset.id;
     if (actionName === 'reset-prototype') { if (confirm('Clear all RISE local prototype records from this browser? This cannot be undone.')) { data = emptyData(); localStorage.removeItem(STORAGE_KEY); renderAll(); showToast('Local prototype records cleared.'); } return; }
     if (actionName === 'new-teacher') return openEditor('teacher');
+    if (actionName === 'new-subject') return openEditor('subject');
     if (actionName === 'new-student') return openEditor('student');
     if (actionName === 'new-enquiry') return openEditor('enquiry');
     if (actionName === 'new-assignment') return openEditor('assignment');
     if (actionName === 'new-demo') return openEditor('demo');
     if (actionName === 'new-session') return openEditor('session');
     if (actionName === 'edit-teacher') return openEditor('teacher', data.teachers.find(t => t.id === recordId));
+    if (actionName === 'edit-subject') return openEditor('subject', data.subjects.find(subject => subject.id === recordId));
+    if (actionName === 'activate-subject' || actionName === 'deactivate-subject') { const subject = data.subjects.find(item => item.id === recordId); if (subject) { subject.status = actionName === 'activate-subject' ? 'Active' : 'Inactive'; saveData(); } return; }
     if (actionName === 'edit-student') return openEditor('student', data.students.find(s => s.id === recordId));
     if (actionName === 'edit-enquiry') return openEditor('enquiry', data.enquiries.find(e => e.id === recordId));
     if (actionName === 'approve-teacher') { const t = data.teachers.find(item => item.id === recordId); if (t) { t.status = 'Approved'; saveData(); showToast(`${t.name} approved.`); } return; }
@@ -502,7 +545,7 @@
   document.addEventListener('input', event => {
     if (event.target.matches('[data-search]')) {
       const key = event.target.dataset.search;
-      ({ teachers: renderTeachers, students: renderStudents, enquiries: renderEnquiries, assignments: renderAssignments, demos: renderDemos })[key]?.();
+      ({ teachers: renderTeachers, subjects: renderSubjects, students: renderStudents, enquiries: renderEnquiries, assignments: renderAssignments, demos: renderDemos })[key]?.();
       if (key === 'sessions') renderSessions();
     }
   });

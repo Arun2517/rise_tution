@@ -2,6 +2,8 @@
 
 **Status: BLOCKED — runtime validation was not started.** This report records the tool check and static inspection only. It does not certify that the migrations execute or that RLS works.
 
+This environment report predates migration 005. Migration 005 has also not been run or runtime-validated.
+
 ## Environment inspected
 
 - Platform: macOS Apple silicon (`Darwin`, `arm64`).

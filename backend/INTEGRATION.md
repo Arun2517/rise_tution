@@ -4,7 +4,7 @@
 
 This repository is static HTML/CSS/JavaScript. It has no deployed database, Supabase project, authentication integration or application API. `config.js` keeps `platformApiBaseUrl`, `paymentApiBaseUrl`, and `enquiryApiUrl` blank. Portal code describes requests; it does not make those endpoints exist.
 
-The canonical proposed database sequence is now `supabase/migrations/001_core_schema.sql` through `004_teacher_portal_scheduling.sql`. Read `supabase/README.md`, `MIGRATION-PLAN.md`, `SCHEMA-DICTIONARY.md`, and `SECURITY-REVIEW.md` before applying any SQL. `backend/schema.sql` and `backend/migrations/004_teacher_portal_scheduling.sql` are legacy references only and must not be applied alongside the canonical migrations.
+The canonical proposed database sequence is now `supabase/migrations/001_core_schema.sql` through `005_subject_scope.sql`. Migration 005 adds subject grade/syllabus scope, curriculum notes, and teacher subject/class eligibility. Read `supabase/README.md`, `MIGRATION-PLAN.md`, `SCHEMA-DICTIONARY.md`, and `SECURITY-REVIEW.md` before applying any SQL. `backend/schema.sql` and `backend/migrations/004_teacher_portal_scheduling.sql` are legacy references only and must not be applied alongside the canonical migrations.
 
 ## Future API surface anticipated by the frontend
 

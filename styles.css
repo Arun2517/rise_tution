@@ -93,6 +93,21 @@ a:focus-visible{outline:3px solid #f5a000;outline-offset:3px}
 @media(max-width:390px){.subject-fieldset{padding-inline:10px}.public-subject-options{gap:8px}.contact-form .public-subject-options label{font-size:14px}}
 .subject-fieldset.invalid{border-color:#d95b52;box-shadow:0 0 0 2px rgba(217,91,82,.08)}
 
+/* Multi-subject catalogue cards */
+.subject-category-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:13px}
+.subject-category{min-height:190px;padding:21px 18px;background:#fff;border:1px solid #e5eaf2;border-radius:10px;box-shadow:0 10px 26px rgba(16,38,92,.035)}
+.subject-category-icon{display:grid;place-items:center;width:42px;height:42px;margin-bottom:17px;border-radius:11px;background:#eaf0fa;color:var(--royal);font-size:20px;font-weight:800}
+.subject-category-icon.language,.subject-category-icon.mathematics{background:#fff2d7;color:#a96d00}
+.subject-category-icon.science{background:#f0ecfb;color:#7755ab}
+.subject-category-icon.social-science{background:#eaf4f7;color:#3c8395}
+.subject-category-icon.computing{background:#eaf6f0;color:#398164}
+.subject-category h3{margin:0 0 9px;color:var(--navy);font-size:18px;line-height:1.35}
+.subject-category p{margin:0;color:#5d6b84;font-size:15px;line-height:1.6}
+.subjects-footnote{max-width:850px;margin:21px auto 0;text-align:center;color:#5d6b84;font-size:15px;line-height:1.7}
+@media(max-width:1000px){.subject-category-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:860px){.subject-category-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.subject-category{min-height:166px;padding:17px 15px}.subject-category h3{font-size:17px}.subject-category p{font-size:14px}}
+@media(max-width:390px){.subject-category{padding:14px 12px}.subject-category-icon{width:36px;height:36px;margin-bottom:12px}}
+
 /* Public navigation login and direct contact details */
 .login-button{background:#fff;border-color:var(--navy);color:var(--navy);box-shadow:none}
 .login-button:hover,.login-button:active{background:var(--navy);border-color:var(--navy);color:#fff}

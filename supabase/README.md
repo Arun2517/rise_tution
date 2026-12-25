@@ -22,6 +22,7 @@ No storage bucket or `storage.objects` policy is created. Payment proofs, QR fil
 2. `002_admissions_and_assignments.sql` — curriculum, students, enquiries, subject enrolments, teacher availability and assignments, demos, base class sessions, history, outbox and audit log.
 3. `003_payments.sql` — manual invoices, line items, claimed/verified payments, private proof metadata, verification history, receipts and fee settings.
 4. `004_teacher_portal_scheduling.sql` — availability breaks/leave, recurring schedules, Google Meet fields, attendance, lesson reports, class notifications and read-only teacher compensation/payout records.
+5. `005_subject_scope.sql` — configurable subject class and syllabus scope, curriculum notes, and teacher eligibility for a subject/class combination.
 
 The Supabase CLI migration history is the applied-version record. Keep these files immutable after application; later changes need a new, higher-numbered migration. These SQL files are not advertised as idempotent. Do not rerun a failed migration blindly.
 
@@ -48,3 +49,6 @@ These commands are setup guidance, not tests already performed. No credentials b
 ## Current frontend assumptions
 
 The static portals expect API paths listed in `backend/INTEGRATION.md` and `MIGRATION-PLAN.md`. No API exists. `platformApiBaseUrl` is blank. The older admin pages use local browser storage and remain prototypes. The new migration does not activate payment uploads, schedule changes, notifications, receipts, or teacher login.
+
+
+Migration 005 extends the configurable subject catalogue with grade/class and syllabus scope, curriculum notes, and teacher eligibility combinations. Subject records do not assert staffing: public subject availability must be calculated from active catalogue scope and approved teacher qualifications and availability by the future API.

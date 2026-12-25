@@ -2,7 +2,7 @@
 
 ## Canonical sequence
 
-The dependency sequence is `001 → 002 → 003 → 004`. Apply through the Supabase migration runner so applied versions are recorded in Supabase’s migration history. The required filenames are the current logical versions. Verify the chosen Supabase CLI accepts this numbering convention before the first local run; if it requires timestamp prefixes, rename the files before anything is applied and use one consistent ordered naming scheme thereafter.
+The dependency sequence is `001 → 002 → 003 → 004 → 005`. Apply through the Supabase migration runner so applied versions are recorded in Supabase’s migration history. The required filenames are the current logical versions. Verify the chosen Supabase CLI accepts this numbering convention before the first local run; if it requires timestamp prefixes, rename the files before anything is applied and use one consistent ordered naming scheme thereafter.
 
 | Version | Purpose | Main dependencies |
 |---|---|---|
@@ -10,6 +10,7 @@ The dependency sequence is `001 → 002 → 003 → 004`. Apply through the Supa
 | 002 | Subjects/classes/syllabuses, students, enquiries, assignments, demos, base sessions, history, audit and notification outbox | 001; `btree_gist` for exclusion constraints |
 | 003 | Fee rates, invoices/items, payments/proofs/verifications/receipts/settings | 001–002 |
 | 004 | Breaks/leave/recurrence, Meet URL, attendance, approved reports, class notification queue, compensation and payouts | 001–003; validates existing session-to-assignment identity and duration before adding constraints |
+| 005 | Subject grade/syllabus scope, curriculum notes, teacher eligibility by subject/class | 001–004 |
 
 ## Fresh installation
 
@@ -25,7 +26,7 @@ After tooling is available, verify migration filename compatibility with the ins
 
 ## Existing database / legacy adoption
 
-There is no deployed database in this project. Do not apply 001–004 to an existing database based only on filenames. First take a database backup, inventory schemas/tables/constraints/policies/extensions and migration history, then compare it with the canonical files.
+There is no deployed database in this project. Do not apply 001–005 to an existing database based only on filenames. First take a database backup, inventory schemas/tables/constraints/policies/extensions and migration history, then compare it with the canonical files.
 
 `backend/schema.sql` is a consolidated historical reference, not a baseline migration. It has a custom `public.users.password_hash`; canonical migration 001 instead references Supabase `auth.users`. If a database was created from the legacy schema, it needs a separately reviewed identity/data reconciliation plan. Do not drop `password_hash`, remap IDs, or mark migrations applied automatically.
 

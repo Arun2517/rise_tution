@@ -1,6 +1,6 @@
 # Schema dictionary
 
-Canonical definitions are in `migrations/001`–`004`. This document describes the proposed schema, not a verified live database. Existing legacy names are called out where useful.
+Canonical definitions are in `migrations/001`–`005`. This document describes the proposed schema, not a verified live database. Existing legacy names are called out where useful.
 
 ## Identity and RISE profiles — migration 001
 
@@ -62,6 +62,15 @@ Canonical definitions are in `migrations/001`–`004`. This document describes t
 | `class_notifications` | Class-specific notification queue event for scheduled/rescheduled/cancelled/Meet-link/reminder events. Provider delivery needs a worker. |
 | `teacher_compensation` | Effective-dated admin-configured per-class/month/hour compensation model and amount. |
 | `teacher_payouts` | Manual monthly teacher payout amount/status; not an automatic payment record. |
+
+## Subject scope — migration 005
+
+| Table / fields | Purpose and relationships |
+|---|---|
+| `subjects.category`, `subjects.curriculum_notes` | Optional admin-maintained subject grouping and curriculum guidance. These fields do not confirm teacher staffing. |
+| `subject_class_levels` | Grades/classes in which a subject may be offered. |
+| `subject_syllabuses` | Syllabuses for a subject with optional syllabus-specific curriculum notes. |
+| `teacher_subject_class_levels` | Teacher eligibility intersection; rows require an existing teacher-subject and teacher-class mapping. Teacher syllabus eligibility remains in `teacher_syllabuses`. |
 
 ## Types and helper objects
 

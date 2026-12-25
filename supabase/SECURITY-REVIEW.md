@@ -8,6 +8,8 @@ This is a static review of the proposed migrations; no Supabase project exists a
 
 Runtime RLS and privilege testing remains blocked: Supabase CLI, Docker, and PostgreSQL client tools were absent in the inspected environment. No migration, database, or synthetic-user test was run. A limited source scan of frontend files found no service-role key/token pattern; this is not a guarantee against secrets in other unscanned locations and does not prove database security. Storage is not configured by these migrations, so no bucket can be described as verified private. See `PHASE-5.2-VALIDATION-REPORT.md` for exact tool status and setup steps.
 
+Migration 005 adds RLS-protected subject-to-class, subject-to-syllabus, and teacher subject/class mapping tables. These policies are static proposals only and have not been executed or tested.
+
 **Legend:** `—` no direct access; `own R` read rows belonging to the signed-in identity; `own W*` only a narrowly reviewed operation; `Admin*` admin-controlled trusted operations. No direct table privileges are currently granted to `anon` or `authenticated`; all roles are blocked from table SQL until a later API/grants phase. The RLS policies below are a second boundary once least-privilege grants are deliberately added.
 
 ## Table-by-table intended matrix

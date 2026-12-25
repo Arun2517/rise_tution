@@ -1,6 +1,6 @@
 # RISE Online Tuition
 
-The public site is a responsive static HTML/CSS/JavaScript frontend. It includes the RISE AI Future programme and a parent enquiry form. The separate `/admin/` route is a local interaction prototype for admissions and one-to-one tuition operations.
+The public site is a responsive static HTML/CSS/JavaScript frontend for personalised tuition across school subjects, with RISE AI Future as a separate programme and a parent enquiry form. The separate `/admin/` route is a local interaction prototype for admissions, subject catalogue, and one-to-one tuition operations.
 
 ## Run locally
 
@@ -48,7 +48,7 @@ This repository has no authentication provider, API implementation, database con
 
 A separate responsive teacher workspace is available at `/teacher/`. The teacher portal, parent timetable/progress view, and admin class-operations view use `RISE_CONFIG.platformApiBaseUrl`. Leave it empty until the secure same-origin platform API is deployed. The teacher sign-in page then remains gated and no real records are stored in browser storage.
 
-For a fresh Supabase project, the proposed full sequence is `supabase/migrations/001_core_schema.sql` through `004_teacher_portal_scheduling.sql`. Do not apply the historical `backend/migrations/004_teacher_portal_scheduling.sql` or consolidated `backend/schema.sql` alongside it. The sequence extends availability and class-session structures and adds unavailability, recurring schedules, attendance, lesson reports, notification queue entries, compensation and payout records, plus RLS policies. Read `supabase/MIGRATION-PLAN.md` and `supabase/SECURITY-REVIEW.md` before any database setup.
+For a fresh Supabase project, the proposed full sequence is `supabase/migrations/001_core_schema.sql` through `005_subject_scope.sql`. Do not apply the historical `backend/migrations/004_teacher_portal_scheduling.sql` or consolidated `backend/schema.sql` alongside it. The sequence extends availability and class-session structures and adds unavailability, recurring schedules, attendance, lesson reports, notification queue entries, compensation and payout records, plus RLS policies. Migration 005 adds configurable subject-to-grade and subject-to-syllabus scope, curriculum notes, and teacher eligibility by subject/class. Read `supabase/MIGRATION-PLAN.md` and `supabase/SECURITY-REVIEW.md` before any database setup.
 
 Teachers add Google Meet links manually. The portal accepts only HTTPS URLs on the exact `meet.google.com` host; RISE does not create meetings automatically. Parent timetable links and approved progress reports require authenticated parent-scoped API responses. Email notifications require a configured provider and worker. Earnings and payout records require admin-configured compensation; payout is not automated.
 
@@ -56,7 +56,7 @@ Teachers add Google Meet links manually. The portal accepts only HTTPS URLs on t
 
 ## Supabase database foundation (Phase 5.1)
 
-The proposed canonical database source is `supabase/migrations/001_core_schema.sql` through `004_teacher_portal_scheduling.sql`. The old `backend/schema.sql` and `backend/migrations/004_teacher_portal_scheduling.sql` remain as historical references and are **not** deployment inputs. Do not apply both sets. The canonical files have not been run against PostgreSQL or Supabase because no database/project is configured.
+The proposed canonical database source is `supabase/migrations/001_core_schema.sql` through `005_subject_scope.sql`. The old `backend/schema.sql` and `backend/migrations/004_teacher_portal_scheduling.sql` remain as historical references and are **not** deployment inputs. Do not apply both sets. Migration 005 adds subject grade/syllabus scope, curriculum notes, and teacher subject/class eligibility. The canonical files have not been run against PostgreSQL or Supabase because no database/project is configured.
 
 The sequence requires Supabase Auth (`auth.users`, `auth.uid()`) and checks for the standard `anon`, `authenticated`, and `service_role` roles. `public.users` maps to `auth.users`; no second password system is included. RLS is enabled, and direct `anon`/`authenticated` table grants are revoked until future API operations receive a reviewed least-privilege access model. Storage buckets, API endpoints, authentication flows, notifications and payment processing remain unimplemented.
 
