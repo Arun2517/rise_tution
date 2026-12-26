@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="admin.css">
-  <link rel="stylesheet" href="../pilot-portal.css">
+  <link rel="stylesheet" href="../pilot-portal.css?v=payment-receipts-1">
 </head>
 <body>
   <aside class="sidebar" id="sidebar">
@@ -131,6 +131,6 @@
   <dialog id="fee-rate-dialog" class="admin-dialog"><form id="fee-rate-form"><div class="dialog-heading"><div><span class="eyebrow">MONTHLY TUITION PRICE</span><h2>Add subject fee rate</h2></div><button type="button" class="dialog-close" data-fee-close aria-label="Close">×</button></div><div class="dialog-fields"><label class="field">Subject<select name="subjectId" required></select></label><label class="field">Class level<select name="classLevelId" required></select></label><label class="field">Monthly fee (₹)<input name="monthlyAmount" type="number" min="0" step="0.01" required></label><label class="field">Effective from<input name="effectiveFrom" type="date" required></label><label class="field">Effective until<input name="effectiveUntil" type="date"></label><p class="field-error full" id="fee-rate-error" role="alert"></p></div><div class="dialog-actions"><button type="button" class="secondary-btn" data-fee-close>Cancel</button><button type="submit" class="primary-btn">Save fee rate</button></div></form></dialog>
   <dialog id="proof-review-dialog" class="admin-dialog proof-dialog"><div class="dialog-heading"><div><span class="eyebrow">PRIVATE PAYMENT PROOF</span><h2 id="proof-dialog-title">Review payment</h2></div><button type="button" class="dialog-close" data-proof-close aria-label="Close payment review">×</button></div><div id="proof-dialog-content"></div><div class="proof-review-fields"><label>Amount verified (₹)<input id="verified-amount" type="number" min="0.01" step="0.01"></label><label>Internal verification note<textarea id="verification-note" rows="2"></textarea></label><label>Rejection reason (required when rejecting)<textarea id="rejection-reason" rows="2"></textarea></label></div><div class="dialog-actions"><button class="secondary-btn" type="button" data-proof-close>Close</button><button class="secondary-btn reject-payment-btn" type="button" data-payment-action="reject-proof">Reject proof</button><button class="primary-btn" type="button" data-payment-action="approve-proof">Approve verified amount</button></div></dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="../config.js"></script><script src="../pilot-client.js"></script><script src="../pilot-portal.js"></script>
+  <script src="../config.js"></script><script src="../pilot-client.js"></script><script src="../pilot-portal.js?v=payment-receipts-1"></script>
 </body>
 </html>

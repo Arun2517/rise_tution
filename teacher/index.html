@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="teacher.css">
-  <link rel="stylesheet" href="../pilot-portal.css">
+  <link rel="stylesheet" href="../pilot-portal.css?v=payment-receipts-1">
 </head>
 <body>
   <section id="teacher-login" class="login-shell">
@@ -50,6 +50,6 @@
   </div>
   <template id="availability-row-template"><div class="availability-row"><label>Day<select name="weekday" required><option value="0">Monday</option><option value="1">Tuesday</option><option value="2">Wednesday</option><option value="3">Thursday</option><option value="4">Friday</option><option value="5">Saturday</option><option value="6">Sunday</option></select></label><label>Available from<input type="time" name="startsAtLocal" required value="15:00"></label><label>Available until<input type="time" name="endsAtLocal" required value="20:00"></label><label>Break starts (optional)<input type="time" name="breakStartsAtLocal"></label><label>Break ends (optional)<input type="time" name="breakEndsAtLocal"></label><button type="button" class="remove-window" data-remove-window aria-label="Remove availability window">×</button></div></template>
   <dialog id="meet-link-dialog" class="teacher-dialog"><form id="meet-link-form"><div class="dialog-head"><h2>Google Meet link</h2><button type="button" class="close-dialog" data-close-dialog aria-label="Close">×</button></div><p>Paste a Google Meet URL that you created with your Google account.</p><input type="hidden" name="classId"><label>Meeting URL<input type="url" name="googleMeetUrl" placeholder="https://meet.google.com/..." required></label><div class="dialog-actions"><button type="button" class="secondary-btn" data-close-dialog>Cancel</button><button class="primary-btn" type="submit">Save meeting link</button></div></form></dialog>
-  <script src="../config.js"></script><script src="../pilot-client.js"></script><script src="../pilot-portal.js"></script>
+  <script src="../config.js"></script><script src="../pilot-client.js"></script><script src="../pilot-portal.js?v=payment-receipts-1"></script>
 </body>
 </html>
