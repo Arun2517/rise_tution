@@ -46,5 +46,36 @@
     if (!active?.access_token) throw new Error('Your session has expired. Sign in again.');
     return request(`/rest/v1/rpc/${encodeURIComponent(name)}`, { method: 'POST', body: JSON.stringify(args) }, active.access_token);
   }
-  window.RISE_PILOT = { session, signIn, signOut, rpc };
+  function storageObjectPath(bucket, objectKey, authenticatedRead = false) {
+    return `/storage/v1/object/${authenticatedRead ? 'authenticated/' : ''}${bucket}/${objectKey.split('/').map(encodeURIComponent).join('/')}`;
+  }
+  async function storageRequest(bucket, objectKey, options, current = null) {
+    const active = current || await session();
+    if (!active?.access_token) throw new Error('Your session has expired. Sign in again.');
+    const response = await fetch(`${url}${storageObjectPath(bucket, objectKey, options.method==='GET')}`, {
+      ...options,
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${active.access_token}`,
+        ...(options.headers || {})
+      }
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      throw new Error(body.message || body.error || body.msg || `Supabase Storage returned ${response.status}.`);
+    }
+    return response;
+  }
+  async function uploadPaymentProof(objectKey, file, mimeType, current = null) {
+    return storageRequest('rise-payment-proofs', objectKey, {
+      method: 'POST',
+      headers: { 'Content-Type': mimeType, 'x-upsert': 'false' },
+      body: file
+    }, current);
+  }
+  async function downloadPaymentProof(objectKey, current = null) {
+    const response = await storageRequest('rise-payment-proofs', objectKey, { method: 'GET' }, current);
+    return response.blob();
+  }
+  window.RISE_PILOT = { session, signIn, signOut, rpc, uploadPaymentProof, downloadPaymentProof };
 })();

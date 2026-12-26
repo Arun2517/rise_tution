@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="description" content="View RISE Online Tuition invoices and submit manual bank transfer or UPI payment proof.">
+  <title>Parent Payments | RISE Online Tuition</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="parent.css">
+</head>
+<body>
+  <header class="parent-header"><a href="../index.html"><img src="../public/assets/rise-logo.png" alt="RISE Online Tuition"></a><nav class="parent-nav" aria-label="Parent portal"><button class="active" data-parent-view="payments">Payments</button><button data-parent-view="quotations">Fee quotations</button><button data-parent-view="schedule">Timetable and progress</button></nav><a class="back-link" href="../index.html">Back to RISE website</a></header>
+  <main class="parent-main">
+    <section class="welcome"><span class="eyebrow">PARENT PORTAL</span><h1>Invoices and payments</h1><p>Review tuition charges and submit proof after making a manual bank transfer or UPI payment.</p></section>
+    <div id="portal-notice" class="portal-notice" role="status">Secure parent API is not configured. Your child’s invoices and payment details are not loaded.</div>
+    <section class="parent-totals" aria-label="Payment summary"><article><span>Total payable</span><b id="total-payable">—</b></article><article><span>Verified amount paid</span><b id="total-paid">—</b></article><article><span>Outstanding balance</span><b id="total-balance">—</b></article></section>
+    <section class="portal-grid">
+      <div class="invoice-column"><h2>Your invoices</h2><div id="invoice-list" class="invoice-list"><div class="empty-card">Invoices will appear here after secure parent sign-in and API setup.</div></div>
+        <section class="panel"><div class="panel-title"><div><span class="eyebrow">PAYMENT HISTORY</span><h2>Submitted proofs and receipts</h2></div></div><div id="payment-history" class="history-list"><p>Payment history is available after authenticated access is configured.</p></div></section>
+      </div>
+      <aside class="payment-column"><section class="panel selected-invoice"><span class="eyebrow">SELECTED INVOICE</span><h2 id="selected-number">Choose an invoice</h2><div id="selected-summary" class="summary-empty">Invoice number, student, subject breakdown, amount due, and status appear here after sign-in.</div></section>
+        <section class="panel"><div class="panel-title"><div><span class="eyebrow">MANUAL PAYMENT</span><h2>Choose a payment method</h2></div></div><div class="method-tabs"><button type="button" class="method-tab active" data-method="bank_transfer" disabled>Bank transfer</button><button type="button" class="method-tab" data-method="upi_qr" disabled>UPI QR</button></div>
+          <div class="method-panel" id="bank-panel"><p class="unconfigured">Bank details will be supplied securely by RISE after payment settings are configured.</p><dl id="bank-details"></dl></div>
+          <div class="method-panel" id="upi-panel" hidden><p class="unconfigured">No QR code is configured.</p><div id="upi-qr-slot" class="qr-slot">RISE UPI QR appears here when configured.</div><div id="upi-details"></div></div>
+        </section>
+        <section class="panel proof-panel"><div class="panel-title"><div><span class="eyebrow">AFTER YOU PAY</span><h2>Submit payment proof</h2></div></div><form id="proof-form">
+          <label>Payment method<select name="paymentMethod" required disabled><option value="bank_transfer">Bank transfer</option><option value="upi_qr">UPI QR</option></select></label>
+          <label>Amount paid (₹)<input name="amountPaid" type="number" min="0.01" step="0.01" inputmode="decimal" required disabled></label>
+          <label>Transaction ID / UTR number<input name="transactionReference" maxlength="128" autocomplete="off" required disabled></label>
+          <label>Payment date<input name="paymentDate" type="date" required disabled></label>
+          <label>Payment screenshot or receipt<input id="proof-file" name="proof" type="file" accept="image/jpeg,image/png,application/pdf,.jpg,.jpeg,.png,.pdf" required disabled><small>JPG, JPEG, PNG, or PDF. Maximum 10 MB.</small></label>
+          <div id="file-preview" class="file-preview" aria-live="polite"></div>
+          <label>Remarks (optional)<textarea name="remarks" rows="3" maxlength="1000" disabled></textarea></label>
+          <progress id="upload-progress" value="0" max="100" hidden>0%</progress>
+          <button class="submit-proof" type="submit" disabled>Submit payment proof</button>
+          <p class="form-note">Submitting proof does not mark an invoice paid. RISE verifies each payment against its account records.</p>
+        </form></section>
+      </aside>
+    </section>
+    <section id="parent-view-schedule" class="parent-schedule-view" hidden>
+      <div class="schedule-heading"><div><span class="eyebrow">YOUR CHILDREN’S ONE-TO-ONE CLASSES</span><h2>Timetable and progress</h2><p>Teacher names and Google Meet links are returned only for children linked to your signed-in parent account.</p></div></div>
+      <section class="panel"><div class="parent-schedule-controls"><div class="schedule-tabs"><button class="schedule-tab active" data-parent-timetable="weekly">Weekly</button><button class="schedule-tab" data-parent-timetable="daily">Daily</button><button class="schedule-tab" data-parent-timetable="history">Previous classes</button></div><input type="date" id="parent-timetable-date" aria-label="Choose timetable date"></div><div class="table-wrap"><table><thead><tr><th>Date and time · student local</th><th>Student</th><th>Teacher</th><th>Subject</th><th>Status</th><th>Meeting</th></tr></thead><tbody id="parent-classes-table"></tbody></table></div><div id="parent-classes-empty" class="empty-card">Schedule data loads after secure parent authentication.</div></section>
+      <section class="panel"><div class="panel-title"><div><span class="eyebrow">APPROVED REPORTS</span><h2>Student progress</h2></div></div><div id="parent-progress-list" class="history-list"><p>Only approved and shared reports are available here.</p></div></section>
+    </section>
+    <section id="parent-view-quotations" hidden>
+      <div class="schedule-heading"><div><span class="eyebrow">INDIVIDUAL TUITION PLAN</span><h2>Fee quotations</h2><p>Review the agreed subject, teacher, schedule and INR amount shared by RISE.</p></div></div>
+      <section class="panel"><div id="parent-quotations-list" class="history-list"><p>Secure quotation API is not configured. No quotation records are loaded.</p></div></section>
+      <article class="panel quotation-document" id="quotation-document"><div class="panel-title"><div><span class="eyebrow">RISE ONLINE TUITION</span><h2 id="quotation-number">Quotation</h2></div><button type="button" class="join-class" id="print-quotation" disabled>Print / save as PDF</button></div><div id="quotation-details" class="summary-empty">Select a quotation after secure parent sign-in.</div></article>
+    </section>
+  </main>
+  <footer class="parent-footer">RISE Online Tuition · Learn. Practice. Excel.</footer>
+  <div id="portal-toast" role="status" aria-live="polite"></div>
+  <script src="../config.js"></script><script src="parent.js"></script>
+</body>
+</html>

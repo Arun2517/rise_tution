@@ -276,6 +276,8 @@ $$;
 -- Shared transaction body for both admin demo paths. The helper itself is not
 -- executable by browser roles; the two distinct RPCs below choose whether an
 -- approval is created. Entitlement row locking serializes first/repeat calls.
+-- Booking rows receive their canonical entitlement once on INSERT; admission
+-- merges redirect entitlement aliases and never rewrite historical bookings.
 CREATE FUNCTION public.rise_create_demo_internal(
   p_is_repeat BOOLEAN,p_enquiry_id UUID,p_student_id UUID,p_subject_id UUID,p_teacher_id UUID,
   p_starts_at TIMESTAMP,p_ends_at TIMESTAMP,p_timezone TEXT

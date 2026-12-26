@@ -191,10 +191,11 @@ DECLARE v_enquiry UUID; v_student UUID; v_root UUID; v_locked UUID; v_prior BOOL
 BEGIN
   IF TG_OP='UPDATE' THEN
     IF NEW.enquiry_id IS DISTINCT FROM OLD.enquiry_id OR NEW.student_id IS DISTINCT FROM OLD.student_id
+       OR NEW.demo_entitlement_id IS DISTINCT FROM OLD.demo_entitlement_id
        OR NEW.is_free_introductory IS DISTINCT FROM OLD.is_free_introductory THEN
-      RAISE EXCEPTION 'Demo identity and free-introductory status are immutable';
+      RAISE EXCEPTION 'Demo identity, entitlement and free-introductory status are immutable';
     END IF;
-    IF OLD.repeat_approval_id IS NOT NULL AND NEW.repeat_approval_id IS DISTINCT FROM OLD.repeat_approval_id THEN
+    IF NEW.repeat_approval_id IS DISTINCT FROM OLD.repeat_approval_id THEN
       RAISE EXCEPTION 'A repeat approval cannot be changed or removed';
     END IF;
     IF OLD.status='completed' AND NEW.status<>'completed' THEN

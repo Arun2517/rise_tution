@@ -11,44 +11,101 @@
     q('#pilot-logout').addEventListener('click', async () => { await window.RISE_PILOT.signOut(); location.href='/login/'; });
   }
   function notice(message, error=false) { const n=q('#pilot-notice'); if (!n) return; n.textContent=message; n.classList.toggle('error',error); }
+  function setButtonDisabled(button, disabled) {
+    if (button && typeof button === 'object' && 'disabled' in button) button.disabled=disabled;
+  }
   function field(label,name,type='text',extra='') { return `<label>${label}<input name="${name}" type="${type}" ${extra} required></label>`; }
   function select(label,name,items,empty='Select') { return `<label>${label}<select name="${name}" required><option value="">${empty}</option>${(items||[]).map(x=>`<option value="${esc(x.id)}">${esc(x.label)}</option>`).join('')}</select></label>`; }
   function options(list, key='id', label='name') { return (list||[]).map(x=>({id:x[key],label:x[label]})); }
   function fmtTime(v,tz) { if(!v) return '—'; try { return new Date(v).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short',timeZone:tz||'Asia/Kolkata'}); } catch { return date(v); } }
-  async function loadSnapshot(role, session) { return window.RISE_PILOT.rpc(`rise_pilot_${role}_snapshot`,{},session); }
-  async function submit(form, rpc, map) {
-    form.addEventListener('submit',async e=>{e.preventDefault();const btn=form.querySelector('button[type=submit]');btn.disabled=true;
-      try { const data=Object.fromEntries(new FormData(form)); await window.RISE_PILOT.rpc(rpc,map(data)); form.reset(); notice('Saved to the RISE development database.'); await refresh(); }
-      catch(err){notice(err.message,true);} finally{btn.disabled=false;}
+  async function loadSnapshot(role, session) {
+    const data=await window.RISE_PILOT.rpc(`rise_pilot_${role}_snapshot`,{},session);
+    if(role==='parent'||role==='admin'){
+      try{
+        data.paymentPortal=await window.RISE_PILOT.rpc(role==='parent'?'rise_pilot_parent_payment_snapshot':'rise_pilot_admin_payment_snapshot',{},session);
+      }catch(err){data.paymentPortalError=err.message;}
+    }
+    return data;
+  }
+  async function submit(form, rpc, map, validate=()=>true) {
+    form.addEventListener('submit',async e=>{
+      e.preventDefault();
+      const btn=e.submitter||form.querySelector('button[type="submit"],input[type="submit"]');
+      setButtonDisabled(btn,true);
+      let blocked=false;
+      try {
+        const data=Object.fromEntries(new FormData(form));
+        if(!validate(data)){blocked=true;return;}
+        await window.RISE_PILOT.rpc(rpc,map(data));
+        form.reset();
+        try { await refresh(); notice('Saved to the RISE development database.'); }
+        catch(err) { notice(`The record was saved, but the portal could not refresh: ${err.message}`,true); }
+      } catch(err) { notice(`Save failed: ${err.message}`,true); }
+      finally { setButtonDisabled(btn,blocked); }
     });
   }
   let activeSession=null, snapshot={};
   async function refresh(){ snapshot=await loadSnapshot(rolePath,activeSession); renderPortal(); }
+  function renderAdminPayments(data,error){
+    if(error)return `<section class="pilot-card"><h2>Payment verification</h2><p class="pilot-notice error">Secure payment review is unavailable: ${esc(error)}. The payment workflow migration must be deployed before this screen can be used.</p></section>`;
+    const payments=data?.payments||[];
+    return `<section class="pilot-card"><h2>Payment verification</h2><p>Review the proof and verify the transfer independently before approving. Screenshot upload never marks an invoice paid.</p>${table(['Status','Invoice and family','INR amounts','Transaction','Submitted proofs','Verification history','Admin decision'],payments.map(p=>{
+      const status=p.status==='verification_pending'?(p.hasCurrentProof?'Under Review':'Awaiting replacement proof'):p.status==='approved'?'Verified':'Rejected';
+      const proofHtml=(p.proofs||[]).map(pr=>`<div class="proof-file"><span>${esc(pr.filename)} · ${esc(pr.mimeType)} · ${(Number(pr.byteSize||0)/1048576).toFixed(2)} MiB · ${esc(date(pr.uploadedAt))}</span><button type="button" class="pilot-button secondary" data-download-payment-proof="${esc(pr.objectKey)}" data-proof-filename="${esc(pr.filename)}">View / download</button></div>`).join('')||'<span>No proof</span>';
+      const reviewHistory=(p.verificationHistory||[]).map(v=>`${esc(v.decision)} · ${money(v.amountVerified)} · ${esc(v.verifier||'')} · ${esc(date(v.verifiedAt))}${v.rejectionReason?` · ${esc(v.rejectionReason)}`:''}`).join('<br>')||'No admin decisions recorded';
+      const statusHistory=(p.statusHistory||[]).map(v=>`${esc(v.oldStatus||'new')} → ${esc(v.newStatus)} · ${esc(v.actor||'')} · ${esc(date(v.occurredAt))} · ${esc(v.method||'')} ${esc(v.transactionReference||'')} · claimed ${money(v.amountClaimed)} · verified ${money(v.amountVerified)}${v.reason?` · ${esc(v.reason)}`:''}`).join('<br>')||'No status events recorded';
+      const history=`<strong>Admin decisions</strong><br>${reviewHistory}<br><strong>Status audit</strong><br>${statusHistory}`;
+      const decisionForm=p.status==='verification_pending'&&p.hasCurrentProof?`<form class="payment-review-form" data-payment-id="${esc(p.id)}"><label>INR amount verified<input name="amountVerified" type="number" min="0.01" step="0.01" value="${esc(p.amountClaimed)}" required></label><label>INR transfer charges<input name="transferCharges" type="number" min="0" step="0.01" value="0"></label><label>Rejection reason (required to reject)<textarea name="rejectionReason" maxlength="1000"></textarea></label><label>Internal audit note<textarea name="internalNote" maxlength="2000"></textarea></label><div class="payment-review-actions"><button type="button" class="pilot-button" data-payment-decision="approved">Verify payment and mark invoice paid</button><button type="button" class="pilot-button danger" data-payment-decision="rejected">Reject proof</button></div></form>`:`<span>${status}</span>`;
+      return [status,`<strong>${esc(p.invoiceNumber)}</strong><br>${esc(p.parentName)}<br>${esc(p.studentName)}<br>${esc(p.academicMonth)}`,`Invoice ${money(p.invoiceAmount)}<br>Paid ${money(p.invoicePaid)}<br>Balance ${money(p.invoiceBalance)}<br>Claimed ${money(p.amountClaimed)}`,`${esc(p.transactionReference)}<br>${esc(p.method)} · ${esc(p.paymentDate)}`,proofHtml,history,decisionForm];
+    }))}</section>`;
+  }
+  function attachAdminPaymentHandlers(){
+    qa('[data-download-payment-proof]').forEach(button=>button.addEventListener('click',async()=>{
+      setButtonDisabled(button,true);
+      try{const blob=await window.RISE_PILOT.downloadPaymentProof(button.dataset.downloadPaymentProof,activeSession);const objectUrl=URL.createObjectURL(blob);const link=document.createElement('a');link.href=objectUrl;link.download=button.dataset.proofFilename||'payment-proof';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(objectUrl),30000);notice('Private payment proof opened for the signed-in administrator.');}
+      catch(err){notice(`Could not retrieve the private proof: ${err.message}`,true);}
+      finally{setButtonDisabled(button,false);}
+    }));
+    qa('[data-payment-decision]').forEach(button=>button.addEventListener('click',async()=>{
+      const form=button.closest('.payment-review-form'),decision=button.dataset.paymentDecision;
+      const data=Object.fromEntries(new FormData(form));
+      if(decision==='rejected'&&!String(data.rejectionReason||'').trim()){notice('Enter a rejection reason before rejecting proof.',true);form.querySelector('[name="rejectionReason"]').focus();return;}
+      if(decision==='approved'&&!confirm('Confirm that you independently verified this transfer and want to apply the INR amount to the invoice?'))return;
+      setButtonDisabled(button,true);
+      try{
+        await window.RISE_PILOT.rpc('rise_pilot_admin_verify_payment',{p_payment_id:form.dataset.paymentId,p_decision:decision,p_amount_verified:Number(data.amountVerified||0),p_transfer_charges_inr:Number(data.transferCharges||0),p_rejection_reason:String(data.rejectionReason||'').trim()||null,p_internal_note:String(data.internalNote||'').trim()},activeSession);
+        try{await refresh();notice(decision==='approved'?'Payment verified. The invoice and audit history were updated.':'Proof rejected. The reason and audit history were recorded.');}
+        catch(err){notice(`The payment decision was saved, but the Admin snapshot could not refresh: ${err.message}`,true);}
+      }catch(err){notice(`Payment decision failed: ${err.message}`,true);setButtonDisabled(button,false);}
+    }));
+  }
   function renderAdmin(){
-    const c=q('#pilot-content'), parents=options(snapshot.parents), teachers=options(snapshot.teachers), students=options(snapshot.students), subjects=options(snapshot.subjects), classes=options(snapshot.classLevels,'id','display_name'), syllabuses=options(snapshot.syllabuses);
+    const c=q('#pilot-content'), parents=options(snapshot.parents), teachers=options(snapshot.teachers), approvedTeachers=options((snapshot.teachers||[]).filter(t=>t.status==='approved')), students=options(snapshot.students), subjects=options(snapshot.subjects), classes=options(snapshot.classLevels,'id','display_name'), syllabuses=options(snapshot.syllabuses);
     const demoIdentities=[...(snapshot.enquiries||[]).map(x=>({id:`e:${x.id}`,label:`Enquiry ${x.referenceCode} · ${x.studentName}`})),...(snapshot.students||[]).map(x=>({id:`s:${x.id}`,label:`Student · ${x.name}`}))];
     c.innerHTML=`<section class="pilot-card"><h2>Development pilot</h2><p>Live records are read from Supabase. New student accounts stay pending until valid guardian consent is recorded. Fee records are INR invoices; no payment is marked received here.</p></section>
       <div class="pilot-grid">
-      <section class="pilot-card"><h2>Link a parent account</h2><p class="pilot-small">Create the parent’s Auth account in Supabase Dashboard first, with public sign-up disabled. Enter its user UUID here.</p><form class="pilot-form" id="parent-form">${field('Auth user ID','userId')}${field('Parent / guardian name','name')}${field('WhatsApp with country code','phone','tel')}${field('Email','email','email')}<button class="pilot-button wide">Save parent profile</button></form></section>
-      <section class="pilot-card"><h2>Link a teacher account</h2><p class="pilot-small">Provision the Auth account in Supabase Dashboard. Teacher stays unapproved until the admin records verified subject scope and approves the profile.</p><form class="pilot-form" id="teacher-form">${field('Auth user ID','userId')}${field('Teacher name','name')}${field('Qualifications','qualifications')}${field('Experience in years','experience','number','min="0" step="0.5"')}${field('Weekly availability weekday (0 Monday–6 Sunday)','weekday','number','min="0" max="6"')}${field('Available from','availableFrom','time')}${field('Available until','availableUntil','time')}${field('Availability IANA time zone','availabilityTimezone','text','value="Asia/Kolkata"')}<button class="pilot-button wide">Save teacher profile</button></form></section>
-      <section class="pilot-card"><h2>Add a subject to the catalogue</h2><p class="pilot-small">Catalogue presence does not mean a teacher is available. Assignment still requires an approved teacher and matching eligibility.</p><form class="pilot-form" id="subject-form">${field('Subject name','name')}<button class="pilot-button wide">Add subject</button></form></section>
-      <section class="pilot-card"><h2>Set verified teacher scope</h2><p class="pilot-small">Enter one exact active subject, its eligible class codes, and its eligible syllabus names. Repeat for each subject. Verify these against the teacher’s records before approval.</p><form class="pilot-form" id="teacher-scope-form">${select('Teacher','teacherId',teachers)}${field('Subject name','subjectName')}${field('Class codes (for example 1, 2, 3)','classCodes')}${field('Syllabus names','syllabuses')}<button class="pilot-button wide">Save verified scope</button></form></section>
-      <section class="pilot-card"><h2>Create student</h2><form class="pilot-form" id="student-form">${select('Parent','parentId',parents)}${field('Student name','name')}${select('Class','classLevelId',classes)}${select('Syllabus','syllabusId',syllabuses)}<label>Source enquiry (optional)<select name="sourceEnquiryId"><option value="">No source enquiry</option>${(snapshot.enquiries||[]).filter(x=>!x.admittedStudentId).map(x=>`<option value="${esc(x.id)}">${esc(x.referenceCode)} · ${esc(x.studentName)}</option>`).join('')}</select></label>${field('Student time zone (IANA)','timezone','text','value="Asia/Kolkata"')}${field('Learning requirements','learningRequirements')}<button class="pilot-button wide">Create pending student</button></form></section>
-      <section class="pilot-card"><h2>Book a free introductory demo</h2><p class="pilot-small">Choose the enquiry or student identity. The database protects one free demo across linked identities and checks the teacher’s eligibility and availability.</p><form class="pilot-form" id="demo-form">${select('Enquiry or student','identity',demoIdentities)}${select('Subject','subjectId',subjects)}${select('Approved teacher','teacherId',teachers.filter(x=>x.status==='approved'))}${field('Starts at (student local time)','startsAt','datetime-local')}${field('Ends at (student local time)','endsAt','datetime-local')}${field('Student IANA time zone','timezone','text','value="Asia/Kolkata"')}<button class="pilot-button wide" type="submit" data-demo-action="first">Book first free demo</button><button class="pilot-button wide" type="submit" data-demo-action="repeat">Book admin-approved repeat demo</button></form></section>
-      <section class="pilot-card"><h2>Assign teacher by subject</h2><form class="pilot-form" id="assignment-form">${select('Student','studentId',students)}${select('Subject','subjectId',subjects)}${select('Approved teacher','teacherId',teachers.filter(x=>x.status==='approved'))}${field('Weekday (0 Monday–6 Sunday)','weekday','number','min="0" max="6"')}${field('Starts at (student local time)','startsAt','time')}${field('Ends at (student local time)','endsAt','time')}${field('IANA time zone','timezone','text','value="Asia/Kolkata"')}<button class="pilot-button wide">Assign teacher</button></form></section>
-      <section class="pilot-card"><h2>Schedule one class</h2><form class="pilot-form" id="schedule-form">${select('Active assignment','assignmentId',options(snapshot.assignments))}${field('Starts at','startsAt','datetime-local')}${field('Ends at','endsAt','datetime-local')}${field('Student IANA time zone','timezone','text','value="Asia/Kolkata"')}${field('Google Meet URL (teacher created)','meetUrl','url')}<button class="pilot-button wide">Create class</button></form></section>
-      <section class="pilot-card"><h2>Create INR fee record</h2><form class="pilot-form" id="invoice-form">${select('Student','studentId',students)}${field('Billing month','academicMonth','month')}${field('Amount (₹)','amount','number','min="0.01" step="0.01"')}${field('Due date','dueDate','date')}<button class="pilot-button wide">Create invoice</button></form></section></div>
+      <section class="pilot-card"><h2>Link a parent account</h2><p class="pilot-small">Create the parent’s Auth account in Supabase Dashboard first, with public sign-up disabled. Enter its user UUID here.</p><form class="pilot-form" id="parent-form">${field('Auth user ID','userId')}${field('Parent / guardian name','name')}${field('WhatsApp with country code','phone','tel')}${field('Email','email','email')}<button type="submit" class="pilot-button wide">Save parent profile</button></form></section>
+      <section class="pilot-card"><h2>Link a teacher account</h2><p class="pilot-small">Provision the Auth account in Supabase Dashboard. Teacher stays unapproved until the admin records verified subject scope and approves the profile.</p><form class="pilot-form" id="teacher-form">${field('Auth user ID','userId')}${field('Teacher name','name')}${field('Qualifications','qualifications')}${field('Experience in years','experience','number','min="0" step="0.5"')}${field('Weekly availability weekday (0 Monday–6 Sunday)','weekday','number','min="0" max="6"')}${field('Available from','availableFrom','time')}${field('Available until','availableUntil','time')}${field('Availability IANA time zone','availabilityTimezone','text','value="Asia/Kolkata"')}<button type="submit" class="pilot-button wide">Save teacher profile</button></form></section>
+      <section class="pilot-card"><h2>Add a subject to the catalogue</h2><p class="pilot-small">Catalogue presence does not mean a teacher is available. Assignment still requires an approved teacher and matching eligibility.</p><form class="pilot-form" id="subject-form">${field('Subject name','name')}<button type="submit" class="pilot-button wide">Add subject</button></form></section>
+      <section class="pilot-card"><h2>Set verified teacher scope</h2><p class="pilot-small">Enter one exact active subject, its eligible class codes, and its eligible syllabus names. Repeat for each subject. Verify these against the teacher’s records before approval.</p><form class="pilot-form" id="teacher-scope-form">${select('Teacher','teacherId',teachers)}${field('Subject name','subjectName')}${field('Class codes (for example 1, 2, 3)','classCodes')}${field('Syllabus names','syllabuses')}<button type="submit" class="pilot-button wide">Save verified scope</button></form></section>
+      <section class="pilot-card"><h2>Create student</h2><form class="pilot-form" id="student-form">${select('Parent','parentId',parents)}${field('Student name','name')}${select('Class','classLevelId',classes)}${select('Syllabus','syllabusId',syllabuses)}<label>Source enquiry (optional)<select name="sourceEnquiryId"><option value="">No source enquiry</option>${(snapshot.enquiries||[]).filter(x=>!x.admittedStudentId).map(x=>`<option value="${esc(x.id)}">${esc(x.referenceCode)} · ${esc(x.studentName)}</option>`).join('')}</select></label>${field('Student time zone (IANA)','timezone','text','value="Asia/Kolkata"')}${field('Learning requirements','learningRequirements')}<button type="submit" class="pilot-button wide">Create pending student</button></form></section>
+      <section class="pilot-card"><h2>Book a free introductory demo</h2><p class="pilot-small">Choose the enquiry or student identity. The database protects one free demo across linked identities and checks the teacher’s eligibility and availability.</p><form class="pilot-form" id="demo-form">${select('Enquiry or student','identity',demoIdentities)}${select('Subject','subjectId',subjects)}${select('Approved teacher','teacherId',approvedTeachers)}${field('Starts at (student local time)','startsAt','datetime-local')}${field('Ends at (student local time)','endsAt','datetime-local')}${field('Student IANA time zone','timezone','text','value="Asia/Kolkata"')}<button class="pilot-button wide" type="submit" data-demo-action="first">Book first free demo</button><button class="pilot-button wide" type="submit" data-demo-action="repeat">Book admin-approved repeat demo</button></form></section>
+      <section class="pilot-card"><h2>Assign teacher by subject</h2><form class="pilot-form" id="assignment-form">${select('Student','studentId',students)}${select('Subject','subjectId',subjects)}${select('Approved teacher','teacherId',approvedTeachers)}<div class="pilot-availability" id="assignment-availability" role="status" aria-live="polite">Choose a teacher to load their current weekly availability.</div>${field('Weekday (0 Monday–6 Sunday)','weekday','number','min="0" max="6"')}${field('Starts at (student local time)','startsAt','time')}${field('Ends at (student local time)','endsAt','time')}${field('IANA time zone','timezone','text','value="Asia/Kolkata"')}<button type="submit" class="pilot-button wide" id="assign-teacher-button" disabled>Assign teacher</button></form></section>
+      <section class="pilot-card"><h2>Schedule one class</h2><form class="pilot-form" id="schedule-form">${select('Active assignment','assignmentId',options(snapshot.assignments))}${field('Starts at','startsAt','datetime-local')}${field('Ends at','endsAt','datetime-local')}${field('Student IANA time zone','timezone','text','value="Asia/Kolkata"')}${field('Google Meet URL (teacher created)','meetUrl','url')}<button type="submit" class="pilot-button wide">Create class</button></form></section>
+      <section class="pilot-card"><h2>Create INR fee record</h2><form class="pilot-form" id="invoice-form">${select('Student','studentId',students)}${field('Billing month','academicMonth','month')}${field('Amount (₹)','amount','number','min="0.01" step="0.01"')}${field('Due date','dueDate','date')}<button type="submit" class="pilot-button wide">Create invoice</button></form></section></div>
       <section class="pilot-card"><h2>Students and parents</h2>${table(['Student','Class / syllabus','Parent','Status','Consent','Admin action'],(snapshot.students||[]).map(s=>[s.name,`${s.className||''} · ${s.syllabusName||''}`,s.parentName,s.status,s.parentConsentStatus,s.status!=='active'&&s.parentConsentStatus==='granted'?`<button class="pilot-button" data-activate-student="${esc(s.id)}">Activate after consent</button>`:'—']))}</section>
       <section class="pilot-card"><h2>Teachers</h2>${table(['Teacher','Subjects','Status','Admin action'],(snapshot.teachers||[]).map(t=>[t.name,(t.subjects||[]).join(', '),t.status,t.status==='pending_approval'?`<button class="pilot-button" data-approve-teacher="${esc(t.id)}">Approve verified teacher</button>`:'Approved']))}</section>
       <section class="pilot-card"><h2>Timetable and attendance</h2>${table(['Date','Student','Teacher','Subject','Status','Meet','Attendance'],(snapshot.classes||[]).map(x=>[fmtTime(x.startsAt,x.timezone),x.studentName,x.teacherName,x.subjectName,x.status,x.googleMeetUrl?`<a class="pilot-link" href="${esc(safeMeet(x.googleMeetUrl))}" target="_blank" rel="noopener">Open Meet</a>`:'Not entered',x.attendanceStatus||'Not marked']))}</section>
       <section class="pilot-card"><h2>INR fee records</h2>${table(['Invoice','Student','Month','Total','Paid','Balance','Status'],(snapshot.invoices||[]).map(i=>[i.invoiceNumber,i.studentName,i.academicMonth,money(i.payableAmount),money(i.paidAmount),money(i.balanceAmount),i.status]))}</section>
+      ${renderAdminPayments(snapshot.paymentPortal,snapshot.paymentPortalError)}
       <section class="pilot-card"><h2>Demo bookings</h2>${table(['Date · local time','Identity','Subject','Teacher','Status','Repeat approval'],(snapshot.demos||[]).map(d=>[fmtTime(d.startsAt,d.timezone),d.studentId?((snapshot.students||[]).find(s=>s.id===d.studentId)?.name||'Student'):((snapshot.enquiries||[]).find(x=>x.id===d.enquiryId)?.referenceCode||'Enquiry'),d.subjectName,d.teacherName,d.status,d.hasRepeatApproval?'Approved':'—']))}</section>`;
     submit(q('#parent-form'),'rise_pilot_admin_link_parent',d=>({p_auth_user_id:d.userId,p_full_name:d.name,p_phone_e164:d.phone,p_email:d.email}));
     submit(q('#teacher-form'),'rise_pilot_admin_link_teacher',d=>({p_auth_user_id:d.userId,p_full_name:d.name,p_qualifications:d.qualifications,p_experience_years:Number(d.experience||0),p_weekday:Number(d.weekday),p_available_from:d.availableFrom,p_available_until:d.availableUntil,p_timezone:d.availabilityTimezone}));
     submit(q('#subject-form'),'rise_pilot_admin_add_subject',d=>({p_name:d.name}));
     submit(q('#teacher-scope-form'),'rise_pilot_admin_set_teacher_scope',d=>({p_teacher_id:d.teacherId,p_subject_name:d.subjectName.trim(),p_class_codes:d.classCodes.split(',').map(x=>x.trim()).filter(Boolean),p_syllabus_names:d.syllabuses.split(',').map(x=>x.trim()).filter(Boolean)}));
-    qa('[data-approve-teacher]').forEach(button=>button.addEventListener('click',async()=>{button.disabled=true;try{await window.RISE_PILOT.rpc('rise_pilot_admin_approve_teacher',{p_teacher_id:button.dataset.approveTeacher},activeSession);notice('Teacher approved.');await refresh();}catch(err){notice(err.message,true);button.disabled=false;}}));
-    qa('[data-activate-student]').forEach(button=>button.addEventListener('click',async()=>{button.disabled=true;try{await window.RISE_PILOT.rpc('rise_pilot_admin_activate_student',{p_student_id:button.dataset.activateStudent},activeSession);notice('Student activated after recorded guardian consent.');await refresh();}catch(err){notice(err.message,true);button.disabled=false;}}));
+    qa('[data-approve-teacher]').forEach(button=>button.addEventListener('click',async()=>{setButtonDisabled(button,true);try{await window.RISE_PILOT.rpc('rise_pilot_admin_approve_teacher',{p_teacher_id:button.dataset.approveTeacher},activeSession);notice('Teacher approved.');await refresh();}catch(err){notice(err.message,true);}finally{setButtonDisabled(button,false);}}));
+    qa('[data-activate-student]').forEach(button=>button.addEventListener('click',async()=>{setButtonDisabled(button,true);try{await window.RISE_PILOT.rpc('rise_pilot_admin_activate_student',{p_student_id:button.dataset.activateStudent},activeSession);notice('Student activated after recorded guardian consent.');await refresh();}catch(err){notice(err.message,true);}finally{setButtonDisabled(button,false);}}));
+    attachAdminPaymentHandlers();
     submit(q('#student-form'),'rise_pilot_admin_create_student',d=>({p_parent_id:d.parentId,p_full_name:d.name,p_class_level_id:d.classLevelId,p_syllabus_id:d.syllabusId,p_timezone:d.timezone,p_learning_requirements:d.learningRequirements,p_enquiry_id:d.sourceEnquiryId||null}));
     q('#demo-form').addEventListener('submit',async e=>{
       e.preventDefault();const form=e.currentTarget,button=e.submitter,action=button?.dataset.demoAction;
@@ -61,25 +118,143 @@
       const studentId=enquiry?enquiry.admittedStudentId||null:student?.id||null;
       if(!enquiry&&!student){notice('Select a valid enquiry or student.',true);return;}
       if(action==='repeat'&&!confirm('This creates one repeat demo with your administrator approval. Continue?'))return;
-      button.disabled=true;
+      setButtonDisabled(button,true);
+      const rpc=action==='first'?'rise_pilot_admin_create_first_demo':'rise_pilot_admin_create_repeat_demo';
       try{
-        const rpc=action==='first'?'rise_pilot_admin_create_first_demo':'rise_pilot_admin_create_repeat_demo';
         await window.RISE_PILOT.rpc(rpc,{p_enquiry_id:linkedEnquiry?.id||null,p_student_id:studentId,p_subject_id:d.subjectId,p_teacher_id:d.teacherId,p_starts_at:d.startsAt.replace('T',' '),p_ends_at:d.endsAt.replace('T',' '),p_timezone:d.timezone},activeSession);
-        form.reset();notice(action==='first'?'First free demo booked.':'Admin-approved repeat demo booked.');await refresh();
-      }catch(err){notice(err.message,true);}finally{button.disabled=false;}
+      }catch(err){notice(`Demo booking failed: ${err.message}`,true);setButtonDisabled(button,false);return;}
+      form.reset();
+      try{
+        await refresh();
+        notice(action==='first'?'First free demo booked.':'Admin-approved repeat demo booked.');
+      }catch(err){
+        notice(`The demo booking was created, but the portal could not refresh its snapshot: ${err.message}`,true);
+      }finally{setButtonDisabled(button,false);}
     });
-    submit(q('#assignment-form'),'rise_pilot_admin_assign_teacher',d=>({p_student_id:d.studentId,p_subject_id:d.subjectId,p_teacher_id:d.teacherId,p_weekday:Number(d.weekday),p_starts_at_local:d.startsAt,p_ends_at_local:d.endsAt,p_timezone:d.timezone}));
+    const assignmentForm=q('#assignment-form'),availabilityBox=q('#assignment-availability'),assignmentButton=q('#assign-teacher-button');
+    let selectedAvailability=null,availabilityRequest=0;
+    const dayNames=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+    const assignmentFits=(d,show=true,updateButton=true)=>{
+      const windows=selectedAvailability?.windows||[];
+      const day=Number(d.weekday),start=d.startsAt,end=d.endsAt,tz=d.timezone;
+      const validInterval=Number.isInteger(day)&&day>=0&&day<=6&&start&&end&&start<end&&tz;
+      const fits=Boolean(validInterval&&windows.some(w=>Number(w.weekday)===day&&w.timezone===tz&&start>=String(w.startsAt).slice(0,5)&&end<=String(w.endsAt).slice(0,5)&&!(w.breaks||[]).some(b=>String(b.startsAt).slice(0,5)<end&&String(b.endsAt).slice(0,5)>start)));
+      if(updateButton&&assignmentButton)assignmentButton.disabled=!fits;
+      if(show&&availabilityBox){
+        availabilityBox.classList.toggle('is-fit',fits);availabilityBox.classList.toggle('is-conflict',Boolean(validInterval&&!fits));
+        availabilityBox.dataset.valid=fits?'true':'false';
+        availabilityBox.querySelector('[data-availability-result]')?.remove();
+        if(validInterval){const result=document.createElement('p');result.dataset.availabilityResult='';result.textContent=fits?'Requested day and time fit the selected teacher’s availability.':'Conflict: requested day, time, or timezone is outside the selected teacher’s availability.';availabilityBox.append(result);}
+      }
+      return fits;
+    };
+    const showAvailability=()=>{
+      if(!availabilityBox)return;
+      const windows=selectedAvailability?.windows||[];
+      availabilityBox.replaceChildren();
+      if(!selectedAvailability){availabilityBox.textContent=snapshot.paymentPortalError?'Availability service is unavailable until the reviewed backend migration is deployed.':'Choose a teacher to load their current weekly availability.';assignmentFits(Object.fromEntries(new FormData(assignmentForm)),false);return;}
+      const title=document.createElement('strong');title.textContent='Teacher availability';availabilityBox.append(title);
+      if(!windows.length){const empty=document.createElement('p');empty.textContent='No active weekly availability is recorded for this teacher.';availabilityBox.append(empty);}
+      else {const list=document.createElement('ul');for(const w of windows){const row=document.createElement('li');const breaks=(w.breaks||[]).map(b=>`${String(b.startsAt).slice(0,5)}–${String(b.endsAt).slice(0,5)} break`).join(', ');row.textContent=`${dayNames[Number(w.weekday)]||'Day'} · ${String(w.startsAt).slice(0,5)}–${String(w.endsAt).slice(0,5)} · ${w.timezone}${breaks?` · ${breaks}`:''}`;list.append(row);}availabilityBox.append(list);}
+      assignmentFits(Object.fromEntries(new FormData(assignmentForm)),true);
+    };
+    assignmentForm.querySelector('[name="teacherId"]').addEventListener('change',async e=>{
+      const requestId=++availabilityRequest;selectedAvailability=null;assignmentButton.disabled=true;
+      if(!e.target.value){showAvailability();return;}
+      availabilityBox.textContent='Loading teacher availability…';
+      try{selectedAvailability=await window.RISE_PILOT.rpc('rise_pilot_admin_teacher_availability',{p_teacher_id:e.target.value},activeSession);if(requestId===availabilityRequest)showAvailability();}
+      catch(err){if(requestId===availabilityRequest){selectedAvailability=null;availabilityBox.textContent=`Could not load availability: ${err.message}`;assignmentButton.disabled=true;}}
+    });
+    assignmentForm.querySelectorAll('[name="weekday"],[name="startsAt"],[name="endsAt"],[name="timezone"]').forEach(input=>input.addEventListener('input',()=>assignmentFits(Object.fromEntries(new FormData(assignmentForm)))));
+    submit(assignmentForm,'rise_pilot_admin_assign_teacher',d=>({p_student_id:d.studentId,p_subject_id:d.subjectId,p_teacher_id:d.teacherId,p_weekday:Number(d.weekday),p_starts_at_local:d.startsAt,p_ends_at_local:d.endsAt,p_timezone:d.timezone}),d=>assignmentFits(d,true,false));
     submit(q('#schedule-form'),'rise_pilot_admin_schedule_class',d=>({p_assignment_id:d.assignmentId,p_starts_at:d.startsAt.replace('T',' '),p_ends_at:d.endsAt.replace('T',' '),p_timezone:d.timezone,p_google_meet_url:d.meetUrl||null}));
     submit(q('#invoice-form'),'rise_pilot_admin_create_invoice',d=>({p_student_id:d.studentId,p_academic_month:`${d.academicMonth}-01`,p_amount:Number(d.amount),p_due_date:d.dueDate}));
   }
   function renderTeacher(){
-    const c=q('#pilot-content'); c.innerHTML=`<section class="pilot-card"><h2>Assigned classes</h2><p>Only sessions assigned to your teacher profile are returned.</p>${table(['Date · local time','Student','Subject','Status','Google Meet','Attendance'],(snapshot.classes||[]).map(x=>[fmtTime(x.startsAt,x.timezone),x.studentName,x.subjectName,x.status,x.googleMeetUrl?`<a class="pilot-link" href="${esc(safeMeet(x.googleMeetUrl))}" target="_blank" rel="noopener">Open Meet</a>`:'Not entered',`<form class="att-form" data-session="${esc(x.id)}"><select name="status" aria-label="Attendance"><option value="present">Present</option><option value="absent">Absent</option><option value="late">Late</option></select><button class="pilot-button">Save</button></form>`]))}</section><section class="pilot-card"><h2>Add or update a Google Meet link</h2><p>The teacher creates the meeting manually, then enters the URL here.</p><form class="pilot-form" id="meet-form">${select('Assigned class','sessionId',options(snapshot.classes,'id','studentSubjectLabel'))}${field('Google Meet URL','url','url')}<button class="pilot-button wide">Save Meet link</button></form></section>`;
+    const c=q('#pilot-content'); c.innerHTML=`<section class="pilot-card"><h2>Assigned classes</h2><p>Only sessions assigned to your teacher profile are returned.</p>${table(['Date · local time','Student','Subject','Status','Google Meet','Attendance'],(snapshot.classes||[]).map(x=>[fmtTime(x.startsAt,x.timezone),x.studentName,x.subjectName,x.status,x.googleMeetUrl?`<a class="pilot-link" href="${esc(safeMeet(x.googleMeetUrl))}" target="_blank" rel="noopener">Open Meet</a>`:'Not entered',`<form class="att-form" data-session="${esc(x.id)}"><select name="status" aria-label="Attendance"><option value="present">Present</option><option value="absent">Absent</option><option value="late">Late</option></select><button class="pilot-button" type="submit">Save</button></form>`]))}</section><section class="pilot-card"><h2>Add or update a Google Meet link</h2><p>The teacher creates the meeting manually, then enters the URL here.</p><form class="pilot-form" id="meet-form">${select('Assigned class','sessionId',options(snapshot.classes,'id','studentSubjectLabel'))}${field('Google Meet URL','url','url')}<button type="submit" class="pilot-button wide">Save Meet link</button></form></section>`;
     qa('.att-form').forEach(f=>f.addEventListener('submit',async e=>{e.preventDefault();try{await window.RISE_PILOT.rpc('rise_pilot_teacher_mark_attendance',{p_class_session_id:f.dataset.session,p_status:new FormData(f).get('status')},activeSession);notice('Attendance saved.');await refresh();}catch(err){notice(err.message,true);}}));
     submit(q('#meet-form'),'rise_pilot_teacher_set_meet_link',d=>({p_class_session_id:d.sessionId,p_google_meet_url:d.url}));
   }
   function renderParent(){
-    const c=q('#pilot-content');c.innerHTML=`<section class="pilot-card"><h2>Your linked child</h2><p>Consent is never inferred. Granting consent records your signed-in parent account, the terms version and a timestamp; RISE activates the student separately.</p>${table(['Student','Class','Syllabus','Status','Consent action'],(snapshot.children||[]).map(s=>[s.name,s.className,s.syllabusName,s.status,`<form class="consent-form" data-student="${esc(s.id)}"><select name="decision" aria-label="Consent decision"><option value="granted">I grant consent</option><option value="declined">I decline consent</option><option value="withdrawn">Withdraw consent</option></select><button class="pilot-button">Record decision</button></form>`]))}</section><section class="pilot-card"><h2>Timetable</h2>${table(['Date · local time','Student','Teacher','Subject','Status','Google Meet'],(snapshot.classes||[]).map(x=>[fmtTime(x.startsAt,x.timezone),x.studentName,x.teacherName,x.subjectName,x.status,x.googleMeetUrl?`<a class="pilot-link" href="${esc(safeMeet(x.googleMeetUrl))}" target="_blank" rel="noopener">Open Meet</a>`:'Not entered']))}</section><section class="pilot-card"><h2>INR fee records</h2>${table(['Invoice','Student','Month','Total','Paid','Balance','Status'],(snapshot.invoices||[]).map(i=>[i.invoiceNumber,i.studentName,i.academicMonth,money(i.payableAmount),money(i.paidAmount),money(i.balanceAmount),i.status]))}</section>`;
+    const c=q('#pilot-content'),portal=snapshot.paymentPortal,payments=portal?.payments||[],methods=[...(portal?.bankTransferEnabled?['bank_transfer']:[]),...(portal?.upiEnabled?['upi_qr']:[])];
+    const invoices=(snapshot.invoices||[]).map(i=>{
+      const history=payments.filter(p=>p.invoiceId===i.id).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
+      const latest=history[0],proofs=latest?.proofs||[],hasProof=proofs.length>0;
+      const status=i.status==='paid'?'Verified/Paid':latest?.status==='rejected'?'Rejected':latest?.status==='verification_pending'&&hasProof?'Proof Submitted':latest?.status==='verification_pending'?'Upload Incomplete':latest?.status==='approved'?'Verified (balance remains)':'Unpaid';
+      const proofSummary=latest?`<p><strong>Status:</strong> ${esc(status)} · <strong>Reference:</strong> ${esc(latest.transactionReference)}${hasProof?` · <strong>Submitted:</strong> ${esc(date(proofs[0].uploadedAt))}`:''}</p>${latest.rejectionReason?`<p class="payment-rejection">Reason: ${esc(latest.rejectionReason)}</p>`:''}${proofs.map(pr=>`<button type="button" class="pilot-button secondary" data-parent-proof="${esc(pr.objectKey)}" data-proof-filename="${esc(pr.filename)}">View my submitted proof</button>`).join('')}`:`<p><strong>Status:</strong> ${esc(status)}</p>`;
+      const waiting=latest?.status==='verification_pending'&&hasProof;
+      const upload=Number(i.balanceAmount)>0&&methods.length&&!waiting?`<form class="payment-submit-form" data-invoice-id="${esc(i.id)}" data-retry-payment="${latest?.status==='rejected'?esc(latest.id):''}"><div class="payment-submit-fields"><label>Payment method<select name="paymentMethod" required>${methods.map(m=>`<option value="${m}">${m==='upi_qr'?'UPI':'Bank transfer'}</option>`).join('')}</select></label><label>Amount paid (₹, INR)<input name="amountClaimed" type="number" min="0.01" max="${esc(i.balanceAmount)}" step="0.01" value="${esc(i.balanceAmount)}" required></label><label>Transaction reference / UTR<input name="transactionReference" maxlength="160" autocomplete="off" required value="${esc(latest?.status==='rejected'?latest.transactionReference:'')}"></label><label>Payment date<input name="paymentDate" type="date" max="${new Date().toISOString().slice(0,10)}" required></label><label class="payment-file-label">Upload payment screenshot or PDF<input name="proofFile" type="file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" required><span class="payment-file-name" data-file-name>No file selected · max 10 MiB</span></label><button type="submit" class="pilot-button wide">${latest?.status==='rejected'?'Submit replacement proof':'Upload payment proof'}</button></div></form>`:'';
+      return `<article class="payment-invoice-card"><div class="payment-invoice-heading"><div><h3>${esc(i.invoiceNumber)}</h3><p>${esc(i.studentName)} · Billing month ${esc(i.academicMonth)}</p></div><span class="payment-status ${status==='Rejected'?'is-rejected':status.startsWith('Verified')?'is-paid':hasProof?'is-review':'is-unpaid'}">${esc(status)}</span></div><dl class="payment-amounts"><div><dt>Invoice total</dt><dd>${money(i.payableAmount)}</dd></div><div><dt>Amount paid</dt><dd>${money(i.paidAmount)}</dd></div><div><dt>Outstanding balance</dt><dd>${money(i.balanceAmount)}</dd></div></dl>${proofSummary}${upload}</article>`;
+    }).join('');
+    const instructions=portal?.paymentInstructions?.trim()||'Payment instructions have not been configured. Contact RISE before transferring money. Do not use payment details from an unofficial source.';
+    c.innerHTML=`<section class="pilot-card"><h2>Your linked child</h2><p>Consent is never inferred. Granting consent records your signed-in parent account, the terms version and a timestamp; RISE activates the student separately.</p>${table(['Student','Class','Syllabus','Status','Consent action'],(snapshot.children||[]).map(s=>[s.name,s.className,s.syllabusName,s.status,`<form class="consent-form" data-student="${esc(s.id)}"><select name="decision" aria-label="Consent decision"><option value="granted">I grant consent</option><option value="declined">I decline consent</option><option value="withdrawn">Withdraw consent</option></select><button type="submit" class="pilot-button">Record decision</button></form>`]))}</section><section class="pilot-card"><h2>Timetable</h2>${table(['Date · local time','Student','Teacher','Subject','Status','Google Meet'],(snapshot.classes||[]).map(x=>[fmtTime(x.startsAt,x.timezone),x.studentName,x.teacherName,x.subjectName,x.status,x.googleMeetUrl?`<a class="pilot-link" href="${esc(safeMeet(x.googleMeetUrl))}" target="_blank" rel="noopener">Open Meet</a>`:'Not entered']))}</section><section class="pilot-card"><h2>INR fee records</h2>${snapshot.paymentPortalError?`<p class="pilot-notice error">Secure payment submission is not active yet. Invoice viewing remains available; contact RISE for payment instructions.</p>`:''}<div class="payment-instructions"><strong>Payment instructions</strong><p>${esc(instructions)}</p>${portal?.upiEnabled&&portal.upiId?`<p><strong>UPI ID:</strong> ${esc(portal.upiId)}</p>`:''}<p>Enabled methods: ${methods.length?methods.map(m=>m==='upi_qr'?'UPI':'Bank transfer').join(', '):'None configured'}. Amounts are recorded in INR. Uploading proof does not mark an invoice paid.</p></div><div class="payment-invoice-list">${invoices||'<p class="pilot-empty">No INR invoices are available.</p>'}</div></section>`;
     qa('.consent-form').forEach(f=>f.addEventListener('submit',async e=>{e.preventDefault();if(!confirm('Record this consent decision for your linked child?'))return;try{await window.RISE_PILOT.rpc('rise_pilot_parent_record_consent',{p_student_id:f.dataset.student,p_consent_status:new FormData(f).get('decision')},activeSession);notice('Your consent decision was recorded. RISE will review student activation.');await refresh();}catch(err){notice(err.message,true);}}));
+    qa('.payment-file-label input[type="file"]').forEach(input=>input.addEventListener('change',()=>{const label=input.closest('.payment-file-label');label.querySelector('[data-file-name]').textContent=input.files?.[0]?.name||'No file selected · max 10 MiB';}));
+    qa('.payment-submit-form').forEach(form=>form.addEventListener('submit',submitParentPayment));
+    qa('[data-parent-proof]').forEach(button=>button.addEventListener('click',downloadParentProof));
+  }
+  function paymentProofType(file){
+    const extension=String(file.name||'').split('.').pop().toLowerCase();
+    const types={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',pdf:'application/pdf'};
+    const expected=types[extension];
+    if(!expected)throw new Error('Choose a JPG, JPEG, PNG or PDF file.');
+    if(file.type&&file.type!=='application/octet-stream'&&file.type!==expected)throw new Error('The selected file type does not match its filename.');
+    if(!file.size||file.size>10485760)throw new Error('Payment proof must be between 1 byte and 10 MiB.');
+    return {mime:expected,extension};
+  }
+  function randomObjectName(){
+    if(globalThis.crypto?.randomUUID)return crypto.randomUUID();
+    if(!globalThis.crypto?.getRandomValues)throw new Error('Secure browser randomness is unavailable.');
+    const bytes=crypto.getRandomValues(new Uint8Array(16));bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;
+    return [...bytes].map((v,i)=>`${[4,6,8,10].includes(i)?'-':''}${v.toString(16).padStart(2,'0')}`).join('');
+  }
+  async function fileSha256(file){
+    if(!globalThis.crypto?.subtle)throw new Error('Secure file hashing is unavailable in this browser.');
+    const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+    return [...new Uint8Array(digest)].map(v=>v.toString(16).padStart(2,'0')).join('');
+  }
+  async function submitParentPayment(e){
+    e.preventDefault();
+    const form=e.currentTarget,button=form.querySelector('button[type="submit"]'),data=Object.fromEntries(new FormData(form)),file=form.querySelector('[name="proofFile"]')?.files?.[0];
+    if(!file){notice('Choose a payment screenshot or PDF first.',true);return;}
+    let kind;
+    try{kind=paymentProofType(file);}catch(err){notice(err.message,true);return;}
+    const parentId=snapshot.paymentPortal?.parentId;
+    if(!parentId){notice('The secure parent payment profile is unavailable. Refresh and try again.',true);return;}
+    setButtonDisabled(button,true);
+    let paymentId=null,uploaded=false,attached=false;
+    try{
+      notice('Preparing your payment submission…');
+      const result=await window.RISE_PILOT.rpc('rise_pilot_parent_begin_payment_proof',{
+        p_invoice_id:form.dataset.invoiceId,p_amount_claimed:Number(data.amountClaimed),
+        p_payment_method:data.paymentMethod,p_transaction_reference:String(data.transactionReference).trim(),
+        p_payment_date:data.paymentDate,p_parent_remarks:'',p_retry_payment_id:form.dataset.retryPayment||null
+      },activeSession);
+      paymentId=typeof result==='string'?result:result?.payment_id||result?.id||null;
+      if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(paymentId||'')))throw new Error('The secure payment operation did not return a valid payment ID.');
+      const objectKey=`parents/${parentId}/payments/${paymentId}/${randomObjectName()}.${kind.extension}`;
+      const sha256=await fileSha256(file);
+      notice('Uploading proof to private RISE storage…');
+      await window.RISE_PILOT.uploadPaymentProof(objectKey,file,kind.mime,activeSession);uploaded=true;
+      notice('Finishing the proof submission for administrator review…');
+      await window.RISE_PILOT.rpc('rise_pilot_parent_attach_payment_proof',{
+        p_payment_id:paymentId,p_object_key:objectKey,p_original_filename:file.name,
+        p_mime_type:kind.mime,p_byte_size:file.size,p_sha256_hex:sha256
+      },activeSession);attached=true;
+      form.reset();
+      form.querySelector('[data-file-name]').textContent='No file selected · max 10 MiB';
+      try{await refresh();notice('Payment proof submitted securely. The invoice remains unpaid until an administrator verifies the transfer.');}
+      catch(err){notice(`Payment proof was submitted, but the invoice view could not refresh: ${err.message}`,true);}
+    }catch(err){
+      const prefix=attached?'The proof was submitted, but the portal reported an error':uploaded?'The file reached private storage, but its submission record could not be completed. It is not approved or marked paid. Retry the submission or contact RISE.':'Payment proof submission failed';
+      notice(`${prefix}: ${err.message}`,true);
+    }finally{setButtonDisabled(button,false);}
+  }
+  async function downloadParentProof(e){
+    const button=e.currentTarget;setButtonDisabled(button,true);
+    try{const blob=await window.RISE_PILOT.downloadPaymentProof(button.dataset.parentProof,activeSession);const objectUrl=URL.createObjectURL(blob);const link=document.createElement('a');link.href=objectUrl;link.download=button.dataset.proofFilename||'payment-proof';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(objectUrl),30000);}
+    catch(err){notice(`Could not retrieve your private payment proof: ${err.message}`,true);}
+    finally{setButtonDisabled(button,false);}
   }
   function table(headers,rows){if(!rows.length)return '<div class="pilot-empty">No records available.</div>';return `<div class="pilot-table-wrap"><table class="pilot-table"><thead><tr>${headers.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(cell=>`<td>${cell instanceof Node?'':String(cell).startsWith('<')?cell:esc(cell)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;}
   function safeMeet(value){try{const u=new URL(value);return u.protocol==='https:'&&u.hostname==='meet.google.com'?u.href:'';}catch{return '';}}
